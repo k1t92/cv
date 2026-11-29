@@ -77,11 +77,12 @@
 
   // ───────── состояние (localStorage)
   var KEY = "povareshka.v1";
-  var S = { saved: [], list: {}, checked: {}, recent: [], extra: [] };
+  var S = { saved: [], list: {}, checked: {}, recent: [], extra: [], plan: {}, people: 1, goal: { k: 2900, p: 140, f: 70, c: 400 } };
   try { var raw = JSON.parse(localStorage.getItem(KEY) || "null"); if (raw) for (var k0 in S) if (raw[k0] != null) S[k0] = raw[k0]; } catch (e) { }
   S.saved = S.saved.filter(function (id) { return BY[id]; });
   S.recent = S.recent.filter(function (id) { return BY[id]; });
   for (var lid in S.list) if (!BY[lid]) delete S.list[lid];
+  for (var pd in S.plan) { S.plan[pd] = S.plan[pd].filter(function (x) { return BY[x.id]; }); if (!S.plan[pd].length) delete S.plan[pd]; }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   var servMem = {}; // выбранные порции на странице рецепта (пока не в списке)
   function servOf(r) { return S.list[r.id] || servMem[r.id] || r.serv; }
@@ -126,7 +127,10 @@
     snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
     share: '<path d="M12 15V4M8 7.5 12 4l4 3.5M5 12v7h14v-7"/>',
     trash: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>',
-    chev: '<path d="m7 10 5 5 5-5"/>'
+    chev: '<path d="m7 10 5 5 5-5"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+    fwd: '<path d="m9 5 7 7-7 7"/>',
+    gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'
   };
   function ico(n, cls) { return '<svg class="ico ' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + "</svg>"; }
 
@@ -344,7 +348,7 @@
       '<section class="block"><div class="block-h"><h2>Продукты</h2><div class="stepper" role="group" aria-label="Количество порций">' +
       '<button data-act="serv" data-d="-1" data-id="' + r.id + '" aria-label="Меньше порций">' + ico("minus") + '</button><span id="servN"></span>' +
       '<button data-act="serv" data-d="1" data-id="' + r.id + '" aria-label="Больше порций">' + ico("plus") + "</button></div></div>" +
-      '<ul class="ings" id="ings"></ul><div id="listBtn"></div></section>' +
+      '<ul class="ings" id="ings"></ul><div id="listBtn"></div><button class="btn wide soft" data-act="planpick" data-id="' + r.id + '">' + ico("cal") + "Добавить в план питания</button></section>" +
 
       '<section class="block"><div class="block-h"><h2>Приготовление</h2>' +
       ("wakeLock" in navigator ? '<button class="chip' + (wake ? " on" : "") + '" data-act="wake">Не гасить экран</button>' : "") + "</div>" +
@@ -432,6 +436,136 @@
     app.innerHTML = h;
   }
 
+  // ───────── план на неделю
+  var WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+  var WDL = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+  var MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+  function dkey(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function weekDays(off) {
+    var t = new Date(); t.setHours(12, 0, 0, 0);
+    var mon = new Date(t); mon.setDate(t.getDate() - (t.getDay() + 6) % 7 + off * 7);
+    var out = [];
+    for (var i = 0; i < 7; i++) { var d = new Date(mon); d.setDate(mon.getDate() + i); out.push(d); }
+    return out;
+  }
+  function dayNutr(key) {
+    var n = { k: 0, p: 0, f: 0, c: 0 };
+    (S.plan[key] || []).forEach(function (x) { var r = BY[x.id]; for (var m in n) n[m] += r.n[m] * x.s; });
+    return n;
+  }
+  function fmtPortions(s) { return frac(s) + " " + (s > 0 && s <= 1 ? "порция" : s < 5 ? "порции" : "порций"); }
+  var MAC = [["k", "Ккал", ""], ["p", "Белки", " г"], ["f", "Жиры", " г"], ["c", "Углеводы", " г"]];
+  function goalBars(n, cls) {
+    var g = S.goal;
+    return '<div class="gbars ' + (cls || "") + '">' + MAC.map(function (m) {
+      var v = Math.round(n[m[0]]), goal = g[m[0]] || 0, pct = goal ? v / goal * 100 : 0;
+      var st = !goal ? "" : pct > 110 ? " over" : pct >= 90 ? " ok" : "";
+      return '<div class="gb g-' + m[0] + st + '"><div class="gb-t"><span>' + m[1] + "</span><b>" + v + '<small> / ' + goal + m[2] + "</small></b></div>" +
+        '<div class="gb-bar"><i style="width:' + Math.min(100, pct).toFixed(1) + '%"></i></div></div>';
+    }).join("") + "</div>";
+  }
+  function viewPlan(q) {
+    var off = 0, m = /(?:^|&)w=(-?\d+)/.exec(q || "");
+    if (m) off = Math.max(-52, Math.min(52, +m[1]));
+    var days = weekDays(off), today = dkey(new Date());
+    var a = days[0], b = days[6];
+    var range = a.getDate() + (a.getMonth() !== b.getMonth() ? " " + MON[a.getMonth()] : "") + " – " + b.getDate() + " " + MON[b.getMonth()];
+    var label = off === 0 ? "Эта неделя" : off === 1 ? "Следующая неделя" : off === -1 ? "Прошлая неделя" : range;
+    var tot = { k: 0, p: 0, f: 0, c: 0 }, filled = 0, cnt = 0;
+    days.forEach(function (d) {
+      var k = dkey(d), n = dayNutr(k);
+      if ((S.plan[k] || []).length) { filled++; for (var x in tot) tot[x] += n[x]; cnt += S.plan[k].length; }
+    });
+    var h = '<header class="top"><h1>План питания</h1></header>' +
+      '<div class="wk"><a class="icon-btn" href="#/plan?w=' + (off - 1) + '" aria-label="Предыдущая неделя">' + ico("back") + "</a>" +
+      '<div class="wk-t"><b>' + label + "</b><span>" + range + '</span></div><a class="icon-btn" href="#/plan?w=' + (off + 1) + '" aria-label="Следующая неделя">' + ico("fwd") + "</a></div>";
+    h += '<section class="psum"><div class="psum-h"><h2>' + (filled ? "В среднем за день" : "Цель на день") + "</h2>" +
+      '<button class="chip" data-act="goals">' + ico("gear") + "Цели</button></div>";
+    if (filled) { var avg = {}; for (var x in tot) avg[x] = tot[x] / filled; h += goalBars(avg); h += '<p class="note left">Среднее по ' + filled + " " + plural(filled, ["заполненному дню", "заполненным дням", "заполненным дням"]) + ". Расчёт по сырым продуктам, оценка ±10–15%.</p>"; }
+    else h += goalBars({ k: 0, p: 0, f: 0, c: 0 }) + '<p class="note left">Добавьте блюда в дни ниже — здесь появится среднее КБЖУ за день.</p>';
+    if (cnt) h += '<div class="psum-a"><button class="btn wide" data-act="plan2list" data-w="' + off + '">' + ico("list") + "Купить продукты на неделю</button>" +
+      '<p class="note left">Едоков: <b>' + S.people + "</b> — порции умножатся при покупке. Изменить можно в «Цели».</p></div>";
+    h += "</section>";
+    h += '<div class="days">' + days.map(function (d, i) {
+      var k = dkey(d), items = S.plan[k] || [], n = dayNutr(k), past = k < today;
+      return '<section class="day' + (k === today ? " today" : "") + (past ? " past" : "") + '"><div class="day-h"><div><h2>' + WDL[i] + (k === today ? ' <em>сегодня</em>' : "") + "</h2><span>" + d.getDate() + " " + MON[d.getMonth()] + "</span></div>" +
+        (items.length ? '<p class="day-k"><b>' + Math.round(n.k) + "</b> ккал · Б " + Math.round(n.p) + " г</p>" : "") + "</div>" +
+        (items.length ? goalBars(n, "mini") : "") +
+        '<ul class="pitems">' + items.map(function (x, j) {
+          var r = BY[x.id];
+          return '<li><a href="#/r/' + r.id + '">' + pic(r, "mini") + "<span><b>" + esc(r.t) + "</b><small>" + Math.round(r.n.k * x.s) + " ккал · Б " + Math.round(r.n.p * x.s) + ' г</small></span></a><div class="stepper sm" role="group" aria-label="Порции">' +
+            '<button data-act="pserv" data-k="' + k + '" data-j="' + j + '" data-d="-0.5" aria-label="Меньше">' + ico("minus") + "</button><span>" + frac(x.s) + "</span>" +
+            '<button data-act="pserv" data-k="' + k + '" data-j="' + j + '" data-d="0.5" aria-label="Больше">' + ico("plus") + "</button></div>" +
+            '<button class="icon-btn" data-act="pdel" data-k="' + k + '" data-j="' + j + '" aria-label="Убрать из плана">' + ico("x") + "</button></li>";
+        }).join("") + "</ul>" +
+        '<button class="padd" data-act="padd" data-k="' + k + '">' + ico("plus") + "Добавить блюдо</button></section>";
+    }).join("") + "</div>";
+    h += '<p class="foot">Число у блюда — сколько порций съедаете вы. КБЖУ дня считается по ним и сравнивается с целью.</p>';
+    app.innerHTML = h;
+  }
+  function planAdd(k, id) {
+    var a = S.plan[k] || (S.plan[k] = []), e = a.filter(function (x) { return x.id === id; })[0];
+    if (e) e.s += 1; else a.push({ id: id, s: 1 });
+    persist();
+  }
+  function prettyDay(k) {
+    var p = k.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2], 12);
+    return WDL[(d.getDay() + 6) % 7].toLowerCase() + ", " + d.getDate() + " " + MON[d.getMonth()];
+  }
+  function sheetOpen(title, body) {
+    sheetEl.innerHTML = '<div class="sheet-bg" data-act="sheet-close"></div><div class="sheet-box" role="dialog" aria-label="' + esc(title) + '"><div class="sheet-h"><h2>' + esc(title) +
+      '</h2><button class="icon-btn" data-act="sheet-close" aria-label="Закрыть">' + ico("x") + "</button></div>" + body + "</div>";
+    sheetEl.hidden = false;
+    document.body.classList.add("locked");
+  }
+  var pickDay = "";
+  function pickList(qs) {
+    var w = norm(qs || "").split(/\s+/).filter(Boolean);
+    var pool = S.saved.map(function (id) { return BY[id]; }).concat(RECIPES.filter(function (r) { return S.saved.indexOf(r.id) < 0; }));
+    var res = pool.filter(function (r) { for (var i = 0; i < w.length; i++) if (r.hay.indexOf(w[i]) < 0) return false; return true; }).slice(0, 40);
+    if (!res.length) return '<p class="muted pick-empty">Ничего не нашлось.</p>';
+    return res.map(function (r) {
+      return '<button class="pick" data-act="pick" data-id="' + r.id + '">' + pic(r, "mini") + "<span><b>" + esc(r.t) + "</b><small>" +
+        (S.saved.indexOf(r.id) >= 0 ? "Сохранено · " : "") + Math.round(r.n.k) + " ккал · Б " + Math.round(r.n.p) + " г на порцию</small></span>" + ico("plus") + "</button>";
+    }).join("");
+  }
+  function openPicker(k) {
+    pickDay = k;
+    sheetOpen("Блюдо на " + prettyDay(k), '<label class="searchbar input sheet-search">' + ico("search") +
+      '<input id="pq" type="search" autocomplete="off" placeholder="Найти рецепт…"></label><div class="picks" id="picks">' + pickList("") + "</div>");
+  }
+  function openDayChooser(id) {
+    var r = BY[id], today = dkey(new Date());
+    var body = [0, 1].map(function (off) {
+      return '<h3 class="sheet-sub">' + (off ? "Следующая неделя" : "Эта неделя") + '</h3><div class="daygrid">' + weekDays(off).map(function (d, i) {
+        var k = dkey(d), n = (S.plan[k] || []).length;
+        return '<button class="dg' + (k === today ? " today" : "") + '" data-act="toplan" data-id="' + id + '" data-k="' + k + '"' + (k < today ? " disabled" : "") + "><b>" + WD[i] + "</b><span>" + d.getDate() + "</span>" + (n ? "<i>" + n + "</i>" : "") + "</button>";
+      }).join("") + "</div>";
+    }).join("");
+    sheetOpen("Когда готовим?", '<p class="muted sheet-lead">' + esc(r.t) + " — добавится 1 порция на выбранный день.</p>" + body);
+  }
+  function openGoals() {
+    var g = S.goal;
+    sheetOpen("Цели на день", '<form id="goalForm" class="gform">' + MAC.map(function (m) {
+      return '<label class="gf g-' + m[0] + '"><span>' + m[1] + (m[2] ? ", г" : "") + '</span><input type="number" inputmode="numeric" min="0" max="9999" name="' + m[0] + '" value="' + (g[m[0]] || "") + '"></label>';
+    }).join("") + '<label class="gf"><span>Едоков (для покупок)</span><input type="number" inputmode="numeric" min="1" max="12" name="people" value="' + S.people + '"></label>' +
+      '<p class="note left" id="gcheck"></p><button class="btn wide" type="submit">Сохранить</button></form>');
+    goalCheck();
+  }
+  function goalCheck() {
+    var f = $("#goalForm"), el = $("#gcheck"); if (!f || !el) return;
+    var k = +f.k.value || 0, sum = (+f.p.value || 0) * 4 + (+f.f.value || 0) * 9 + (+f.c.value || 0) * 4;
+    el.textContent = "Б×4 + Ж×9 + У×4 = " + Math.round(sum) + " ккал" + (k && Math.abs(sum - k) > k * 0.05 ? " — расходится с целью по калориям больше чем на 5%." : ".");
+  }
+  function plan2list(off) {
+    var tot = {};
+    weekDays(off).forEach(function (d) { (S.plan[dkey(d)] || []).forEach(function (x) { tot[x.id] = (tot[x.id] || 0) + x.s; }); });
+    var n = 0;
+    for (var id in tot) { var want = Math.min(24, Math.ceil(tot[id] * S.people - 1e-9)); if (want > 0) { S.list[id] = Math.max(S.list[id] || 0, want); n++; } }
+    persist();
+    toast(n ? "В списке покупок: " + n + " " + plural(n, ["рецепт", "рецепта", "рецептов"]) : "В плане нет блюд");
+  }
+
   // ───────── экран: сохранённое
   function viewSaved() {
     var rs = S.saved.map(function (id) { return BY[id]; });
@@ -458,7 +592,7 @@
   var stack = [], pos = {}, cur = "";
   function tabs(active) {
     var n = listCount();
-    var t = [["home", "#/", "home", "Обзор"], ["search", "#/s", "search", "Поиск"], ["list", "#/list", "list", "Покупки"], ["saved", "#/saved", "mark", "Сохранённое"]];
+    var t = [["home", "#/", "home", "Обзор"], ["search", "#/s", "search", "Поиск"], ["plan", "#/plan", "cal", "План"], ["list", "#/list", "list", "Покупки"], ["saved", "#/saved", "mark", "Сохранённое"]];
     tabsEl.innerHTML = t.map(function (x) {
       return '<a class="tab' + (x[0] === active ? " on" : "") + '" href="' + x[1] + '"' + (x[0] === active ? ' aria-current="page"' : "") + ">" + ico(x[2]) +
         (x[0] === "list" && n ? '<i class="dot">' + n + "</i>" : "") + "<span>" + x[3] + "</span></a>";
@@ -476,12 +610,17 @@
     else if (/^#\/s(\?|$)/.test(h)) { viewSearch(h.split("?")[1]); active = "search"; }
     else if (h === "#/list") { viewList(); active = "list"; }
     else if (h === "#/saved") { viewSaved(); active = "saved"; }
+    else if (/^#\/plan(\?|$)/.test(h)) { viewPlan(h.split("?")[1]); active = "plan"; }
     else if (h === "#/credits") { viewCredits(); active = ""; }
     else viewHome();
     tabs(active);
     window.scrollTo(0, back ? pos[h] || 0 : 0);
   }
-  function rerender() { var y = window.scrollY; var h = cur; if (h === "#/list") viewList(); else if (h === "#/saved") viewSaved(); else if (h === "#/" || h === "") viewHome(); tabs(h === "#/list" ? "list" : h === "#/saved" ? "saved" : "home"); window.scrollTo(0, y); }
+  function rerender() {
+    var y = window.scrollY, h = cur, plan = /^#\/plan(\?|$)/.test(h);
+    if (h === "#/list") viewList(); else if (h === "#/saved") viewSaved(); else if (plan) viewPlan(h.split("?")[1]); else if (h === "#/" || h === "") viewHome();
+    tabs(h === "#/list" ? "list" : h === "#/saved" ? "saved" : plan ? "plan" : /^#\/r\//.test(h) ? "" : "home"); window.scrollTo(0, y);
+  }
 
   // ───────── действия
   var wake = null;
@@ -542,6 +681,25 @@
       S.checked = {}; S.extra.forEach(function (x) { x.d = 0; }); persist(); rerender();
     } else if (act === "clear") {
       if (confirm("Очистить весь список покупок?")) { S.list = {}; S.checked = {}; S.extra = []; persist(); rerender(); }
+    } else if (act === "padd") {
+      openPicker(el.dataset.k);
+    } else if (act === "pick") {
+      planAdd(pickDay, id); closeSheet(); toast("Добавлено: " + prettyDay(pickDay)); rerender();
+    } else if (act === "planpick") {
+      openDayChooser(id);
+    } else if (act === "toplan") {
+      planAdd(el.dataset.k, id); closeSheet(); toast("В плане: " + prettyDay(el.dataset.k));
+    } else if (act === "pserv" || act === "pdel") {
+      var pk = el.dataset.k, pa = S.plan[pk], pj = +el.dataset.j;
+      if (pa && pa[pj]) {
+        if (act === "pdel") pa.splice(pj, 1); else pa[pj].s = Math.max(0.5, Math.min(12, pa[pj].s + +el.dataset.d));
+        if (!pa.length) delete S.plan[pk];
+        persist(); rerender();
+      }
+    } else if (act === "goals") {
+      openGoals();
+    } else if (act === "plan2list") {
+      plan2list(+el.dataset.w); tabs("plan");
     } else if (act === "share") {
       var text = listText();
       if (navigator.share) navigator.share({ title: "Список покупок", text: text }).catch(function () { });
@@ -556,11 +714,21 @@
   });
   var qTimer;
   document.addEventListener("input", function (e) {
+    if (e.target.id === "pq") { $("#picks").innerHTML = pickList(e.target.value); return; }
+    if (e.target.form && e.target.form.id === "goalForm") { goalCheck(); return; }
     if (e.target.id !== "q") return;
     F.q = e.target.value.trim();
     clearTimeout(qTimer); qTimer = setTimeout(function () { $("#results").innerHTML = resultsHtml(); syncHash(); }, 120);
   });
   document.addEventListener("submit", function (e) {
+    if (e.target.id === "goalForm") {
+      e.preventDefault();
+      var gf = e.target, cl = function (v, a, b) { v = Math.round(+v || 0); return Math.max(a, Math.min(b, v)); };
+      S.goal = { k: cl(gf.k.value, 0, 9999), p: cl(gf.p.value, 0, 999), f: cl(gf.f.value, 0, 999), c: cl(gf.c.value, 0, 1999) };
+      S.people = cl(gf.people.value, 1, 12);
+      persist(); closeSheet(); toast("Цели сохранены"); rerender();
+      return;
+    }
     if (e.target.id !== "addForm") return;
     e.preventDefault();
     var v = $("#addInput").value.trim();
