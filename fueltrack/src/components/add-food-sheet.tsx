@@ -2,7 +2,8 @@
 
 import { ChefHat, Search, Sparkles, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { addItems, ensureMeal, parseMealText, recentProductIds, type ItemInput } from "@/lib/db";
+import { addItems, ensureMeal, recentProductIds, type ItemInput } from "@/lib/db";
+import { parseLocal } from "@/lib/local-parse";
 import { BASIS, CATEGORIES, MEAL_KINDS, MEAL_ORDER } from "@/lib/labels";
 import { itemNutrition, round1, toBasisGrams, yieldFromWeights } from "@/lib/nutrition";
 import type { Dish, InputState, MealKind, Product } from "@/lib/types";
@@ -75,7 +76,6 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
     try { localStorage.setItem(TAB_KEY, t); } catch {}
   };
   const [text, setText] = useState("");
-  const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [missing, setMissing] = useState<Missing[]>([]);
   const [creating, setCreating] = useState<string | null>(null);
@@ -118,12 +118,11 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
     setQ("");
   }
 
-  async function parse() {
-    if (!text.trim() || parsing) return;
-    setParsing(true);
+  function parse() {
+    if (!text.trim()) return;
     setParseError(null);
-    try {
-      const items = await parseMealText(text);
+    {
+      const items = parseLocal(text, products, dishes);
       const found: Row[] = [];
       const miss: Missing[] = [];
       for (const it of items) {
@@ -142,10 +141,6 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
       setMissing((m) => [...m, ...miss]);
       setText("");
       setTabState("base");
-    } catch (e) {
-      setParseError((e as Error).message);
-    } finally {
-      setParsing(false);
     }
   }
 
@@ -263,7 +258,7 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
 
         {tab === "text" ? (
           <div className="flex flex-col gap-3">
-            <Field label="Что вы съели" error={parseError} hint="Можно с граммами или без. Если вес не указан, подставлю обычную порцию и помечу её. КБЖУ считается по вашей базе продуктов, перед сохранением всё можно поправить.">
+            <Field label="Что вы съели" error={parseError} hint="Через запятую или с новой строки. Можно с граммами, штуками, ложками, стаканами или без веса: тогда подставится обычная порция и будет помечена. Продукты ищутся в вашей базе по-русски и по-польски, перед сохранением всё можно поправить.">
               {(id) => (
                 <Textarea
                   id={id}
@@ -278,8 +273,8 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
               )}
             </Field>
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" size="lg" disabled={!text.trim() || parsing} onClick={parse}>
-                <Sparkles size={16} /> {parsing ? "Разбираю…" : "Разобрать"}
+              <Button variant="primary" size="lg" disabled={!text.trim()} onClick={parse}>
+                <Sparkles size={16} /> Разобрать
               </Button>
               <Button size="lg" onClick={() => setTab("base")}>Добавить вручную</Button>
             </div>

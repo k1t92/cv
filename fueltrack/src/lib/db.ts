@@ -307,31 +307,6 @@ export async function importAll(b: Backup): Promise<{ products: number; meals: n
   return { products: b.products.length, meals: b.meals.length, items: b.meal_items.length };
 }
 
-// ───────────── ввод текстом
-export type { ParsedItem } from "./parse-meal";
-
-/** Отправить текст на серверный разбор. Токен сессии подтверждает, что это вы. */
-export async function parseMealText(text: string, signal?: AbortSignal): Promise<import("./parse-meal").ParsedItem[]> {
-  const { data } = await supabase().auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new DbError("Сессия истекла. Войдите заново.");
-  let res: Response;
-  try {
-    res = await fetch("/api/parse-meal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ text }),
-      signal,
-    });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
-    throw new DbError("Нет связи с сервером.");
-  }
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new DbError(body?.error ?? `Ошибка сервера (${res.status})`);
-  return body.items;
-}
-
 /** Массовое добавление продуктов (импорт из файла), пачками по 200. */
 export async function createProducts(list: ProductInput[]): Promise<number> {
   let n = 0;
