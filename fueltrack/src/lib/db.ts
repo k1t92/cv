@@ -331,3 +331,14 @@ export async function parseMealText(text: string, signal?: AbortSignal): Promise
   if (!res.ok) throw new DbError(body?.error ?? `Ошибка сервера (${res.status})`);
   return body.items;
 }
+
+/** Массовое добавление продуктов (импорт из файла), пачками по 200. */
+export async function createProducts(list: ProductInput[]): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < list.length; i += 200) {
+    const chunk = list.slice(i, i + 200);
+    check(await supabase().from("products").insert(chunk));
+    n += chunk.length;
+  }
+  return n;
+}

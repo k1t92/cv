@@ -1,9 +1,10 @@
 "use client";
 
-import { Globe, Plus, Search, Star } from "lucide-react";
+import { FileUp, Globe, Plus, Search, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useApp } from "@/components/app-provider";
 import { DishSheet } from "@/components/dish-sheet";
+import { ImportSheet } from "@/components/import-sheet";
 import { LoadLibraryButton } from "@/components/library";
 import { OffSearchSheet, offToForm } from "@/components/off-search-sheet";
 import { ProductSheet } from "@/components/product-sheet";
@@ -24,6 +25,7 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [prefill, setPrefill] = useState<Partial<ProductForm> | undefined>();
   const [offOpen, setOffOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [tab, setTab] = useState<"products" | "dishes">("products");
 
   const brands = useMemo(() => [...new Set(products.map((p) => p.brand).filter(Boolean) as string[])].sort(), [products]);
@@ -61,6 +63,7 @@ export default function ProductsPage() {
         </div>
         {tab === "products" && (
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setImportOpen(true)}><FileUp size={16} /> Из файла</Button>
             <Button onClick={() => setOffOpen(true)}><Globe size={16} /> Open Food Facts</Button>
             <Button variant="primary" onClick={() => { setPrefill(undefined); setEditing("new"); }}><Plus size={18} /> Новый продукт</Button>
           </div>
@@ -109,7 +112,10 @@ export default function ProductsPage() {
               Загрузите справочник: базовые продукты из открытой таблицы USDA (статус Estimated, у каждого указан номер записи)
               и блюда-шаблоны. Брендовые продукты ищите в Open Food Facts или переписывайте с этикетки.
             </p>
-            <LoadLibraryButton />
+            <div className="flex flex-wrap justify-center gap-2">
+              <LoadLibraryButton />
+              <Button onClick={() => setImportOpen(true)}><FileUp size={16} /> Импорт из файла</Button>
+            </div>
           </div>
         </Empty>
       ) : list.length === 0 ? (
@@ -186,6 +192,7 @@ export default function ProductsPage() {
       </>)}
 
       {editing && <ProductSheet product={editing === "new" ? null : editing} prefill={prefill} onClose={() => setEditing(null)} />}
+      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} />}
       {offOpen && (
         <OffSearchSheet
           onClose={() => setOffOpen(false)}
