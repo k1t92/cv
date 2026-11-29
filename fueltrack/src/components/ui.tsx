@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { Source } from "@/lib/types";
 import { SOURCES } from "@/lib/labels";
 
@@ -59,6 +59,9 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 const inputCls = "h-11 w-full rounded-xl border border-border bg-surface px-3 text-text placeholder:text-muted/70 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cx(inputCls, className)} />;
+}
+export function Textarea({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...p} className={cx(inputCls, "h-auto py-2.5 leading-relaxed", className)} />;
 }
 export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...p} className={cx(inputCls, "pr-8", className)}>{children}</select>;

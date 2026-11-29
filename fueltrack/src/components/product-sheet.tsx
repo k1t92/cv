@@ -30,7 +30,13 @@ function toForm(p: Product | null): ProductForm {
   };
 }
 
-export function ProductSheet({ product, onClose, prefill }: { product: Product | null; onClose: () => void; prefill?: Partial<ProductForm> }) {
+export function ProductSheet({ product, onClose, prefill, onSaved }: {
+  product: Product | null;
+  onClose: () => void;
+  prefill?: Partial<ProductForm>;
+  /** вызывается с сохранённым продуктом (например, чтобы сразу добавить его в приём пищи) */
+  onSaved?: (p: Product) => void;
+}) {
   const { settings, reloadProducts, toast } = useApp();
   const [f, setF] = useState<ProductForm>(() => ({ ...toForm(product), ...(product ? {} : prefill) }));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,9 +62,9 @@ export function ProductSheet({ product, onClose, prefill }: { product: Product |
     setBusy(true);
     try {
       const data = { ...r.data, cooked_yield: cookable ? r.data.cooked_yield : null };
-      if (product) await updateProduct(product.id, data);
-      else await createProduct({ ...data, photo_url: null });
+      const saved = product ? await updateProduct(product.id, data) : await createProduct({ ...data, photo_url: null });
       await reloadProducts();
+      onSaved?.(saved);
       toast(product ? "Продукт сохранён" : "Продукт добавлен");
       onClose();
     } catch (e) {
