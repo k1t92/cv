@@ -1,13 +1,17 @@
 "use client";
 
-import { Search, Star, Trash2 } from "lucide-react";
+import { ChefHat, Search, Sparkles, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { addItems, ensureMeal, recentProductIds, type ItemInput } from "@/lib/db";
+import { parseLocal } from "@/lib/local-parse";
 import { BASIS, CATEGORIES, MEAL_KINDS, MEAL_ORDER } from "@/lib/labels";
 import { itemNutrition, round1, toBasisGrams, yieldFromWeights } from "@/lib/nutrition";
-import type { InputState, MealKind, Product } from "@/lib/types";
+import type { Dish, InputState, MealKind, Product } from "@/lib/types";
+import { dishTotals } from "@/lib/dishes";
+import { DishSheet } from "./dish-sheet";
 import { useApp } from "./app-provider";
-import { Button, Field, IconButton, Input, Sheet, SourceBadge, cx, fmt } from "./ui";
+import { ProductSheet } from "./product-sheet";
+import { Button, Field, IconButton, Input, Sheet, SourceBadge, Textarea, cx, fmt } from "./ui";
 
 /** Тип приёма пищи по умолчанию — по времени суток. */
 export function kindByTime(h = new Date().getHours()): MealKind {
@@ -24,6 +28,22 @@ interface Row {
   state: InputState;
   /** коэффициент привара для этого раза (если у продукта не задан) */
   yieldStr: string;
+  /** из разбора текста: исходный кусок текста и признак «граммы угаданы» */
+  fragment?: string;
+  guessed?: boolean;
+}
+
+interface Missing { key: string; fragment: string; search: string }
+
+type Tab = "text" | "base" | "manual";
+const TAB_KEY = "ft-add-tab";
+function initialTab(): Tab {
+  try {
+    const v = localStorage.getItem(TAB_KEY);
+    return v === "base" || v === "manual" ? v : "text";
+  } catch {
+    return "text";
+  }
 }
 
 export function canWeighCooked(p: Product) {
@@ -46,9 +66,19 @@ export function AddFoodSheet(props: { open: boolean; onClose: () => void; date: 
 }
 
 function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose: () => void; date: string; defaultKind?: MealKind }) {
-  const { products, toast, bumpDiary } = useApp();
+  const { products, dishes, toast, bumpDiary } = useApp();
+  const [savingDish, setSavingDish] = useState(false);
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const [kind, setKind] = useState<MealKind>(() => defaultKind ?? kindByTime());
-  const [tab, setTab] = useState<"base" | "manual">("base");
+  const [tab, setTabState] = useState<Tab>(initialTab);
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    try { localStorage.setItem(TAB_KEY, t); } catch {}
+  };
+  const [text, setText] = useState("");
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [missing, setMissing] = useState<Missing[]>([]);
+  const [creating, setCreating] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
@@ -70,6 +100,49 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
     const rest = products.filter((p) => !p.favorite && !recent.includes(p.id));
     return [...fav, ...rec, ...rest].slice(0, 30);
   }, [q, products, recent]);
+
+  // Блюда: при поиске — совпадения по названию; без поиска — сначала избранные и подходящие к выбранному приёму пищи.
+  const dishList = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const usable = dishes.filter((d) => d.dish_items.length && d.dish_items.every((i) => byId.has(i.product_id)));
+    if (s) return usable.filter((d) => d.name.toLowerCase().includes(s)).slice(0, 5);
+    const score = (d: Dish) => (d.favorite ? 2 : 0) + (d.kind === kind ? 1 : 0);
+    return [...usable].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name)).slice(0, 6);
+  }, [q, dishes, byId, kind]);
+
+  function pickDish(d: Dish) {
+    setRows((r) => [
+      ...r,
+      ...d.dish_items.map((i) => ({ key: crypto.randomUUID(), product: byId.get(i.product_id)!, grams: String(i.grams), state: "basis" as const, yieldStr: "" })),
+    ]);
+    setQ("");
+  }
+
+  function parse() {
+    if (!text.trim()) return;
+    setParseError(null);
+    {
+      const items = parseLocal(text, products, dishes);
+      const found: Row[] = [];
+      const miss: Missing[] = [];
+      for (const it of items) {
+        const p = it.type === "product" ? byId.get(it.product_id) : undefined;
+        if (it.type === "product" && p) {
+          found.push({ key: crypto.randomUUID(), product: p, grams: String(it.grams), state: it.state, yieldStr: "", fragment: it.dish ? `${it.fragment} → ${it.dish}` : it.fragment, guessed: it.guessed });
+        } else {
+          miss.push({ key: crypto.randomUUID(), fragment: it.fragment, search: it.type === "missing" ? it.search : it.fragment });
+        }
+      }
+      if (!found.length && !miss.length) {
+        setParseError("Не нашёл в тексте еды. Напишите, например: «200 г курицы, 80 г риса, банан».");
+        return;
+      }
+      setRows((r) => [...r, ...found]);
+      setMissing((m) => [...m, ...miss]);
+      setText("");
+      setTabState("base");
+    }
+  }
 
   function pick(p: Product) {
     setRows((r) => [...r, { key: crypto.randomUUID(), product: p, grams: "", state: "basis", yieldStr: "" }]);
@@ -129,7 +202,7 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
     }
   }
 
-  const canSave = tab === "base" ? rowsValid : manualValid;
+  const canSave = tab === "base" ? rowsValid : tab === "manual" ? manualValid : false;
 
   return (
     <Sheet
@@ -145,9 +218,18 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
               </p>
             )}
           </div>
-          <Button variant="primary" size="lg" disabled={!canSave || busy} onClick={save}>
-            {busy ? "Сохраняю…" : "Сохранить"}
-          </Button>
+          {tab === "base" && rowsValid && (
+            <Button variant="ghost" onClick={() => setSavingDish(true)} title="Сохранить этот набор как блюдо">
+              <ChefHat size={16} /> <span className="hidden sm:inline">Как блюдо</span>
+            </Button>
+          )}
+          {tab === "text" ? (
+            rows.length > 0 && <Button size="lg" onClick={() => setTab("base")}>К разобранному ({rows.length})</Button>
+          ) : (
+            <Button variant="primary" size="lg" disabled={!canSave || busy} onClick={save}>
+              {busy ? "Сохраняю…" : "Сохранить"}
+            </Button>
+          )}
         </div>
       }
     >
@@ -167,15 +249,52 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
         </div>
 
         <div className="flex gap-4 border-b border-border text-sm">
-          {(["base", "manual"] as const).map((t) => (
+          {(["text", "base", "manual"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={cx("-mb-px border-b-2 pb-2", tab === t ? "border-accent font-medium" : "border-transparent text-muted")}>
-              {t === "base" ? "Из базы продуктов" : "Вручную"}
+              {{ text: "Текстом", base: rows.length ? `Из базы (${rows.length})` : "Из базы", manual: "Вручную" }[t]}
             </button>
           ))}
         </div>
 
-        {tab === "base" ? (
+        {tab === "text" ? (
+          <div className="flex flex-col gap-3">
+            <Field label="Что вы съели" error={parseError} hint="Через запятую или с новой строки. Можно с граммами, штуками, ложками, стаканами или без веса: тогда подставится обычная порция и будет помечена. Продукты ищутся в вашей базе по-русски и по-польски, перед сохранением всё можно поправить.">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  rows={6}
+                  autoFocus
+                  value={text}
+                  maxLength={2000}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) parse(); }}
+                  placeholder="np. 200 г варёного риса, куриная грудка 150 г, 2 яйца, банан"
+                />
+              )}
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" size="lg" disabled={!text.trim()} onClick={parse}>
+                <Sparkles size={16} /> Разобрать
+              </Button>
+              <Button size="lg" onClick={() => setTab("base")}>Добавить вручную</Button>
+            </div>
+            {rows.length > 0 && <p className="text-xs text-muted">Уже разобрано: {rows.length}. Новые позиции добавятся к ним.</p>}
+          </div>
+        ) : tab === "base" ? (
           <>
+            {missing.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-2xl border border-danger/40 bg-danger/5 p-3">
+                <p className="text-xs font-medium text-danger">Нет в базе, в дневник не попадёт:</p>
+                {missing.map((m) => (
+                  <div key={m.key} className="flex items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate text-sm">«{m.fragment}»</p>
+                    <Button size="sm" variant="ghost" onClick={() => setQ(m.search)}>Найти</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setCreating(m.key)}>Создать</Button>
+                    <IconButton label="Убрать" onClick={() => setMissing((ms) => ms.filter((x) => x.key !== m.key))}><Trash2 size={15} /></IconButton>
+                  </div>
+                ))}
+              </div>
+            )}
             {rows.map((r, i) => (
               <RowEditor
                 key={r.key}
@@ -192,13 +311,34 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
               <Input placeholder={rows.length ? "Добавить ещё продукт…" : "Найти продукт…"} value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
             </div>
 
+            {dishList.length > 0 && (
+              <div>
+                <p className="px-1 pb-1 text-xs text-muted">Блюда — граммы можно поправить после выбора</p>
+                <div className="flex flex-col gap-1.5">
+                  {dishList.map((d) => {
+                    const t = dishTotals(d, byId);
+                    return (
+                      <button key={d.id} onClick={() => pickDish(d)} className="flex items-center gap-3 rounded-xl border border-border px-3 py-2 text-left hover:bg-surface-2">
+                        <ChefHat size={16} className="shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">{d.name}</span>
+                          <span className="tabular block text-xs text-muted">Б {fmt(t.protein)} · Ж {fmt(t.fat)} · У {fmt(t.carbs)} · {fmt(t.grams)} г</span>
+                        </span>
+                        <span className="tabular shrink-0 text-sm font-medium">{fmt(t.kcal)} kcal</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {products.length === 0 ? (
               <p className="text-sm text-muted">
-                База продуктов пуста. Добавьте продукты с этикеток в разделе «Продукты» или запишите еду во вкладке «Вручную».
+                База продуктов пуста. Загрузите справочник в разделе «Продукты», найдите товар в Open Food Facts или запишите еду во вкладке «Вручную».
               </p>
             ) : (
               <ul className="-mx-1 flex flex-col">
-                {!q && recent.length > 0 && <li className="px-1 pb-1 text-xs text-muted">Избранное и недавние</li>}
+                {!q && <li className="px-1 pb-1 text-xs text-muted">{recent.length ? "Продукты: избранное и недавние" : "Продукты"}</li>}
                 {list.map((p) => (
                   <li key={p.id}>
                     <button onClick={() => pick(p)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
@@ -232,6 +372,26 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
           </div>
         )}
       </div>
+      {creating && (
+        <ProductSheet
+          product={null}
+          prefill={{ name_pl: missing.find((m) => m.key === creating)?.search ?? "" }}
+          onClose={() => setCreating(null)}
+          onSaved={(p) => {
+            const m = missing.find((x) => x.key === creating);
+            setMissing((ms) => ms.filter((x) => x.key !== creating));
+            setRows((r) => [...r, { key: crypto.randomUUID(), product: p, grams: "", state: "basis", yieldStr: "", fragment: m?.fragment }]);
+          }}
+        />
+      )}
+      {savingDish && (
+        <DishSheet
+          dish={null}
+          defaultKind={kind}
+          initialItems={rows.map((r, i) => ({ product_id: r.product.id, grams: round1(computed[i].basis ?? Number(r.grams.replace(",", "."))) }))}
+          onClose={() => setSavingDish(false)}
+        />
+      )}
     </Sheet>
   );
 }
@@ -261,6 +421,7 @@ function RowEditor({ row, result, onChange, onRemove, autoFocus }: {
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{p.name_pl}</p>
+          {row.fragment && <p className="truncate text-xs text-muted">из текста: «{row.fragment}»</p>}
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
             <SourceBadge source={p.source} /> КБЖУ на 100 г, {BASIS[p.nutrition_basis]}
           </div>
@@ -270,7 +431,17 @@ function RowEditor({ row, result, onChange, onRemove, autoFocus }: {
       <div className="mt-3 flex items-end gap-2">
         <div className="w-28">
           <Field label="Граммы">
-            {(id) => <Input id={id} inputMode="decimal" autoFocus={autoFocus} value={row.grams} onChange={(e) => onChange({ grams: e.target.value })} placeholder="0" />}
+            {(id) => (
+              <Input
+                id={id}
+                inputMode="decimal"
+                autoFocus={autoFocus && !row.fragment}
+                value={row.grams}
+                onChange={(e) => onChange({ grams: e.target.value, guessed: false })}
+                placeholder="0"
+                className={row.guessed ? "border-warn ring-2 ring-warn/20" : undefined}
+              />
+            )}
           </Field>
         </div>
         {cookable && (
@@ -283,6 +454,7 @@ function RowEditor({ row, result, onChange, onRemove, autoFocus }: {
           </div>
         )}
       </div>
+      {row.guessed && <p className="mt-2 text-xs text-warn">Граммы угаданы, проверьте вес.</p>}
       {needYield && (
         <div className="mt-3 rounded-xl bg-surface-2 p-3 text-xs">
           <p className="mb-2 text-muted">

@@ -3,6 +3,7 @@
 import { Download, LogOut, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { useApp } from "@/components/app-provider";
+import { LIBRARY_SIZE, useLibrary } from "@/components/library";
 import { Button, Card, Field, Input, Select, cx } from "@/components/ui";
 import { exportAll, importAll, listMeals, type Backup } from "@/lib/db";
 import { MEAL_KINDS } from "@/lib/labels";
@@ -125,6 +126,8 @@ export default function SettingsPage() {
         <p className="text-xs text-muted">Язык: интерфейс на русском, продукты — на польском. Единицы: граммы, kcal, zł.</p>
       </Card>
 
+      <LibraryCard />
+
       <Card className="flex flex-col gap-3">
         <h2 className="font-semibold">Данные и резервные копии</h2>
         <p className="text-sm text-muted">
@@ -236,5 +239,22 @@ function ThemeSwitch() {
         </Select>
       )}
     </Field>
+  );
+}
+
+function LibraryCard() {
+  const { loaded, busy, load, remove } = useLibrary();
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="font-semibold">Справочник продуктов</h2>
+      <p className="text-sm text-muted">
+        {LIBRARY_SIZE.products} базовых продуктов из USDA National Nutrient Database (SR28) и {LIBRARY_SIZE.dishes} блюд-шаблонов. Статус Estimated:
+        это средние значения, а не ваша этикетка. Углеводы приведены к европейской записи (без клетчатки). Загружено: {loaded}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={load} disabled={busy}>{loaded ? "Догрузить недостающее" : "Загрузить справочник"}</Button>
+        {loaded > 0 && <Button variant="danger" onClick={remove} disabled={busy}>Удалить справочник</Button>}
+      </div>
+    </Card>
   );
 }
