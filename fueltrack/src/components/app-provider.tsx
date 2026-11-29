@@ -3,9 +3,9 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isConfigured, supabase } from "@/lib/supabase";
-import { listProducts, loadSettings, saveSettings } from "@/lib/db";
+import { listDishes, listProducts, loadSettings, saveSettings } from "@/lib/db";
 import { todayISO } from "@/lib/dates";
-import type { Product, Settings } from "@/lib/types";
+import type { Dish, Product, Settings } from "@/lib/types";
 
 interface AppState {
   session: Session;
@@ -13,6 +13,8 @@ interface AppState {
   updateSettings: (patch: Partial<Omit<Settings, "user_id">>) => Promise<void>;
   products: Product[];
   reloadProducts: () => Promise<void>;
+  dishes: Dish[];
+  reloadDishes: () => Promise<void>;
   date: string;
   setDate: (d: string) => void;
   toast: (msg: string, kind?: "ok" | "error") => void;
@@ -41,6 +43,7 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
   const [authReady, setAuthReady] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [dishes, setDishes] = useState<Dish[]>([]);
   const [date, setDate] = useState(() => (typeof window === "undefined" ? "" : todayISO()));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
       if (!s) {
         setSettings(null);
         setProducts([]);
+        setDishes([]);
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -74,12 +78,13 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
   useEffect(() => {
     if (!userId) return;
     let alive = true;
-    Promise.all([loadSettings(), listProducts()])
-      .then(([s, p]) => {
+    Promise.all([loadSettings(), listProducts(), listDishes()])
+      .then(([s, p, d]) => {
         if (!alive) return;
         setLoadError(null);
         setSettings(s);
         setProducts(p);
+        setDishes(d);
       })
       .catch((e: Error) => alive && setLoadError(e.message));
     return () => {
@@ -93,6 +98,7 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       listProducts().then(setProducts).catch(() => {});
+      listDishes().then(setDishes).catch(() => {});
       bumpDiary();
     };
     document.addEventListener("visibilitychange", onVis);
@@ -100,7 +106,13 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
   }, [userId, bumpDiary]);
 
   const reloadProducts = useCallback(async () => {
-    setProducts(await listProducts());
+    // блюда зависят от продуктов (удаление продукта убирает его из блюд), поэтому обновляем вместе
+    const [p, d] = await Promise.all([listProducts(), listDishes()]);
+    setProducts(p);
+    setDishes(d);
+  }, []);
+  const reloadDishes = useCallback(async () => {
+    setDishes(await listDishes());
   }, []);
 
   const updateSettings = useCallback(async (patch: Partial<Omit<Settings, "user_id">>) => {
@@ -118,8 +130,8 @@ export function AppProvider({ children, login, loading, notConfigured }: { child
   }, []);
 
   const value = useMemo<AppState | null>(
-    () => (session && settings ? { session, settings, updateSettings, products, reloadProducts, date, setDate, toast, signOut, diaryVersion, bumpDiary } : null),
-    [session, settings, updateSettings, products, reloadProducts, date, toast, signOut, diaryVersion, bumpDiary],
+    () => (session && settings ? { session, settings, updateSettings, products, reloadProducts, dishes, reloadDishes, date, setDate, toast, signOut, diaryVersion, bumpDiary } : null),
+    [session, settings, updateSettings, products, reloadProducts, dishes, reloadDishes, date, toast, signOut, diaryVersion, bumpDiary],
   );
 
   let body: ReactNode;

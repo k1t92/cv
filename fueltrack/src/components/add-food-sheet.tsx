@@ -1,11 +1,13 @@
 "use client";
 
-import { Search, Star, Trash2 } from "lucide-react";
+import { ChefHat, Search, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { addItems, ensureMeal, recentProductIds, type ItemInput } from "@/lib/db";
 import { BASIS, CATEGORIES, MEAL_KINDS, MEAL_ORDER } from "@/lib/labels";
 import { itemNutrition, round1, toBasisGrams, yieldFromWeights } from "@/lib/nutrition";
-import type { InputState, MealKind, Product } from "@/lib/types";
+import type { Dish, InputState, MealKind, Product } from "@/lib/types";
+import { dishTotals } from "@/lib/dishes";
+import { DishSheet } from "./dish-sheet";
 import { useApp } from "./app-provider";
 import { Button, Field, IconButton, Input, Sheet, SourceBadge, cx, fmt } from "./ui";
 
@@ -46,7 +48,9 @@ export function AddFoodSheet(props: { open: boolean; onClose: () => void; date: 
 }
 
 function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose: () => void; date: string; defaultKind?: MealKind }) {
-  const { products, toast, bumpDiary } = useApp();
+  const { products, dishes, toast, bumpDiary } = useApp();
+  const [savingDish, setSavingDish] = useState(false);
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const [kind, setKind] = useState<MealKind>(() => defaultKind ?? kindByTime());
   const [tab, setTab] = useState<"base" | "manual">("base");
   const [q, setQ] = useState("");
@@ -70,6 +74,23 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
     const rest = products.filter((p) => !p.favorite && !recent.includes(p.id));
     return [...fav, ...rec, ...rest].slice(0, 30);
   }, [q, products, recent]);
+
+  // Блюда: при поиске — совпадения по названию; без поиска — сначала избранные и подходящие к выбранному приёму пищи.
+  const dishList = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const usable = dishes.filter((d) => d.dish_items.length && d.dish_items.every((i) => byId.has(i.product_id)));
+    if (s) return usable.filter((d) => d.name.toLowerCase().includes(s)).slice(0, 5);
+    const score = (d: Dish) => (d.favorite ? 2 : 0) + (d.kind === kind ? 1 : 0);
+    return [...usable].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name)).slice(0, 6);
+  }, [q, dishes, byId, kind]);
+
+  function pickDish(d: Dish) {
+    setRows((r) => [
+      ...r,
+      ...d.dish_items.map((i) => ({ key: crypto.randomUUID(), product: byId.get(i.product_id)!, grams: String(i.grams), state: "basis" as const, yieldStr: "" })),
+    ]);
+    setQ("");
+  }
 
   function pick(p: Product) {
     setRows((r) => [...r, { key: crypto.randomUUID(), product: p, grams: "", state: "basis", yieldStr: "" }]);
@@ -145,6 +166,11 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
               </p>
             )}
           </div>
+          {tab === "base" && rowsValid && (
+            <Button variant="ghost" onClick={() => setSavingDish(true)} title="Сохранить этот набор как блюдо">
+              <ChefHat size={16} /> <span className="hidden sm:inline">Как блюдо</span>
+            </Button>
+          )}
           <Button variant="primary" size="lg" disabled={!canSave || busy} onClick={save}>
             {busy ? "Сохраняю…" : "Сохранить"}
           </Button>
@@ -192,13 +218,34 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
               <Input placeholder={rows.length ? "Добавить ещё продукт…" : "Найти продукт…"} value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
             </div>
 
+            {dishList.length > 0 && (
+              <div>
+                <p className="px-1 pb-1 text-xs text-muted">Блюда — граммы можно поправить после выбора</p>
+                <div className="flex flex-col gap-1.5">
+                  {dishList.map((d) => {
+                    const t = dishTotals(d, byId);
+                    return (
+                      <button key={d.id} onClick={() => pickDish(d)} className="flex items-center gap-3 rounded-xl border border-border px-3 py-2 text-left hover:bg-surface-2">
+                        <ChefHat size={16} className="shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">{d.name}</span>
+                          <span className="tabular block text-xs text-muted">Б {fmt(t.protein)} · Ж {fmt(t.fat)} · У {fmt(t.carbs)} · {fmt(t.grams)} г</span>
+                        </span>
+                        <span className="tabular shrink-0 text-sm font-medium">{fmt(t.kcal)} kcal</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {products.length === 0 ? (
               <p className="text-sm text-muted">
-                База продуктов пуста. Добавьте продукты с этикеток в разделе «Продукты» или запишите еду во вкладке «Вручную».
+                База продуктов пуста. Загрузите справочник в разделе «Продукты», найдите товар в Open Food Facts или запишите еду во вкладке «Вручную».
               </p>
             ) : (
               <ul className="-mx-1 flex flex-col">
-                {!q && recent.length > 0 && <li className="px-1 pb-1 text-xs text-muted">Избранное и недавние</li>}
+                {!q && <li className="px-1 pb-1 text-xs text-muted">{recent.length ? "Продукты: избранное и недавние" : "Продукты"}</li>}
                 {list.map((p) => (
                   <li key={p.id}>
                     <button onClick={() => pick(p)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
@@ -232,6 +279,14 @@ function AddFood({ open, onClose, date, defaultKind }: { open: boolean; onClose:
           </div>
         )}
       </div>
+      {savingDish && (
+        <DishSheet
+          dish={null}
+          defaultKind={kind}
+          initialItems={rows.map((r, i) => ({ product_id: r.product.id, grams: round1(computed[i].basis ?? Number(r.grams.replace(",", "."))) }))}
+          onClose={() => setSavingDish(false)}
+        />
+      )}
     </Sheet>
   );
 }

@@ -83,17 +83,20 @@ export function addTotals(a: Totals, b: Totals): Totals {
   };
 }
 
-/** Энергия из БЖУ (4/9/4 ккал на грамм) — для проверки введённой этикетки на опечатки. */
-export function kcalFromMacros(p: Per100): number | null {
+/**
+ * Энергия из БЖУ по правилам ЕС (Регламент 1169/2011): белки и углеводы 4, жиры 9, клетчатка 2 ккал/г —
+ * для проверки введённой этикетки на опечатки.
+ */
+export function kcalFromMacros(p: Per100 & { fiber?: number | null }): number | null {
   if (p.protein == null || p.fat == null || p.carbs == null) return null;
-  return p.protein * 4 + p.fat * 9 + p.carbs * 4;
+  return p.protein * 4 + p.fat * 9 + p.carbs * 4 + (p.fiber ?? 0) * 2;
 }
 
 /**
  * Предупреждение, если калорийность на этикетке сильно расходится с БЖУ.
  * Расхождение до ~15% нормально (клетчатка, полиолы, алкоголь, округление).
  */
-export function labelWarning(p: Per100): string | null {
+export function labelWarning(p: Per100 & { fiber?: number | null }): string | null {
   const macro = kcalFromMacros(p);
   if (macro == null || p.kcal == null) return null;
   if (p.protein! + p.fat! + p.carbs! > 100.5) return "Сумма Б+Ж+У больше 100 г на 100 г — проверьте значения";

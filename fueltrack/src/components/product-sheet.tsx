@@ -30,15 +30,18 @@ function toForm(p: Product | null): ProductForm {
   };
 }
 
-export function ProductSheet({ product, onClose }: { product: Product | null; onClose: () => void }) {
+export function ProductSheet({ product, onClose, prefill }: { product: Product | null; onClose: () => void; prefill?: Partial<ProductForm> }) {
   const { settings, reloadProducts, toast } = useApp();
-  const [f, setF] = useState<ProductForm>(() => toForm(product));
+  const [f, setF] = useState<ProductForm>(() => ({ ...toForm(product), ...(product ? {} : prefill) }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof ProductForm>(k: K, v: ProductForm[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
-  const warning = useMemo(() => labelWarning({ kcal: n(f.kcal), protein: n(f.protein), fat: n(f.fat), carbs: n(f.carbs) }), [f.kcal, f.protein, f.fat, f.carbs]);
+  const warning = useMemo(
+    () => labelWarning({ kcal: n(f.kcal), protein: n(f.protein), fat: n(f.fat), carbs: n(f.carbs), fiber: n(f.fiber) }),
+    [f.kcal, f.protein, f.fat, f.carbs, f.fiber],
+  );
   const price = n(f.price_pln), pkg = n(f.package_g);
   const per100 = price != null && pkg && pkg > 0 ? (price / pkg) * 100 : null;
   const cookable = f.nutrition_basis === "dry" || f.nutrition_basis === "raw";

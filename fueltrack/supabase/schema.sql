@@ -64,6 +64,9 @@ create table if not exists public.products (
   unique (id, user_id)
 );
 create index if not exists products_user_name_idx on public.products (user_id, name_pl);
+-- seed_key: откуда загружен продукт из справочника (например, usda-sr28:05062) — защита от повторной загрузки.
+alter table public.products add column if not exists seed_key text check (char_length(seed_key) <= 60);
+create unique index if not exists products_user_seed_idx on public.products (user_id, seed_key);
 
 -- ─────────────────────────── дневник: приёмы пищи
 create table if not exists public.meals (
@@ -108,11 +111,41 @@ create table if not exists public.meal_items (
 create index if not exists meal_items_meal_idx on public.meal_items (meal_id);
 create index if not exists meal_items_product_idx on public.meal_items (product_id);
 
+-- ─────────────────────────── блюда (шаблоны): набор продуктов с граммовками по умолчанию
+create table if not exists public.dishes (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name        text not null check (char_length(name) between 1 and 80),
+  kind        text check (kind in ('breakfast', 'lunch', 'dinner', 'snack')),
+  note        text check (char_length(note) <= 300),
+  favorite    boolean not null default false,
+  seed_key    text check (char_length(seed_key) <= 60),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (id, user_id)
+);
+create unique index if not exists dishes_user_seed_idx on public.dishes (user_id, seed_key);
+
+create table if not exists public.dish_items (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  dish_id     uuid not null,
+  product_id  uuid not null,
+  grams       numeric(7, 1) not null check (grams > 0 and grams <= 10000),
+  position    integer not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  foreign key (dish_id, user_id) references public.dishes (id, user_id) on delete cascade,
+  foreign key (product_id, user_id) references public.products (id, user_id) on delete cascade
+);
+create index if not exists dish_items_dish_idx on public.dish_items (dish_id);
+create index if not exists dish_items_product_idx on public.dish_items (product_id);
+
 -- ─────────────────────────── триггеры updated_at
 do $$
 declare t text;
 begin
-  foreach t in array array['settings', 'products', 'meals', 'meal_items'] loop
+  foreach t in array array['settings', 'products', 'meals', 'meal_items', 'dishes', 'dish_items'] loop
     execute format('drop trigger if exists %I_updated_at on public.%I', t, t);
     execute format('create trigger %I_updated_at before update on public.%I for each row execute function public.set_updated_at()', t, t);
   end loop;
@@ -123,7 +156,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['settings', 'products', 'meals', 'meal_items'] loop
+  foreach t in array array['settings', 'products', 'meals', 'meal_items', 'dishes', 'dish_items'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);

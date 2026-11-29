@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import type { Source } from "@/lib/types";
 import { SOURCES } from "@/lib/labels";
@@ -84,7 +85,11 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1]?.contains(ref.current)) onClose();
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -94,7 +99,8 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
     };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Портал в body: вложенное окно (например, «сохранить как блюдо» поверх «добавить еду») не зависит от родителя.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="anim-fade absolute inset-0 bg-black/40" onClick={onClose} />
       <div ref={ref} className="anim-sheet relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-border bg-surface sm:max-w-lg sm:rounded-3xl">
@@ -105,7 +111,8 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
         <div className="overflow-y-auto px-4 py-4">{children}</div>
         {footer && <div className="pb-safe border-t border-border px-4 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
