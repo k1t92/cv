@@ -77,12 +77,12 @@ export default function SettingsScreen() {
         <details className="rounded-xl bg-surface-2 p-3 text-sm">
           <summary className="cursor-pointer font-semibold">Как создать команду (один раз, ~1 минута)</summary>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
-            <li>Открой приложение <b className="text-ink">«Команды»</b> (Shortcuts) → вкладка «Команды» → <b className="text-ink">«+»</b> вверху справа.</li>
-            <li>Нажми «Добавить действие», найди <b className="text-ink">«Запустить таймер»</b> (Start Timer) и добавь его.</li>
-            <li>В действии нажми на число (30) → выбери переменную <b className="text-ink">«Входные данные команды»</b> (Shortcut Input). Единицы справа поставь <b className="text-ink">«секунды»</b>.</li>
-            <li>Если появилась строка «Получать … из …», нажми на тип и оставь включённым <b className="text-ink">«Текст»</b>. В «Если нет входных данных» выбери «Продолжить».</li>
-            <li>Нажми на название вверху → «Переименовать» → <b className="text-ink">{s.shortcutName ?? DEFAULT_SHORTCUT}</b> → «Готово».</li>
-            <li>Вернись сюда, включи переключатель выше и нажми <b className="text-ink">«Проверить»</b>. На вопрос «Открыть в „Командах“?» ответь «Открыть». Через 10 секунд таймер должен зазвенеть, пока он идёт — он виден в Dynamic Island.</li>
+            <li>Открой приложение <b className="text-ink">«Команды»</b> (Shortcuts) → вкладка «Команды» (Shortcuts) → <b className="text-ink">«+»</b> вверху справа.</li>
+            <li>Нажми «Добавить действие» (Add Action), найди <b className="text-ink">«Запустить таймер»</b> (Start Timer) и добавь его.</li>
+            <li>В действии нажми на число (30) → выбери переменную <b className="text-ink">«Входные данные команды»</b> (Shortcut Input). Единицы справа поставь <b className="text-ink">«секунды» (seconds)</b>.</li>
+            <li>Если появилась строка «Получать … из …» (Receive … from …), нажми на тип и оставь включённым <b className="text-ink">«Текст» (Text)</b>. В «Если нет входных данных» (If there's no input) выбери «Продолжить» (Continue).</li>
+            <li>Нажми на название вверху → «Переименовать» (Rename) → <b className="text-ink">{s.shortcutName ?? DEFAULT_SHORTCUT}</b> → «Готово».</li>
+            <li>Вернись сюда, включи переключатель выше и нажми <b className="text-ink">«Проверить»</b>. На вопрос «Открыть в „Командах“?» ответь «Открыть» (Open). Через 10 секунд таймер должен зазвенеть, пока он идёт — он виден в Dynamic Island.</li>
             <li>Вернись в GymTrack свайпом по нижней полосе вправо или через «◀ GymTrack» в левом верхнем углу, если он появится.</li>
           </ol>
           <p className="mt-3 text-xs text-dim">Как работает: после DONE приложение ставит системный таймер на время отдыха из плана. Кнопки +15 с, Пауза и Skip меняют только встроенный таймер — системный изменить или остановить из веб-приложения нельзя (останови его в Dynamic Island).</p>
