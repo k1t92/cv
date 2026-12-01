@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { BodyMap } from "@/components/BodyMap";
 import { CustomExerciseSheet } from "@/components/CustomExercise";
-import { MovementDemo, MovementFrames, hasDemo } from "@/components/MovementDemo";
+import { hasDemo } from "@/components/MovementDemo";
+import { ExerciseFrames, ExerciseMedia, hasPhoto } from "@/components/ExercisePhoto";
+import { PHOTO_CREDIT } from "@/data/photos";
 import { Badge, Button, Card, IconButton, Page, SectionTitle, confirmAction, useToast } from "@/components/ui";
 import { EQUIPMENT_RU, MUSCLE_RU } from "@/data/exercises";
 import { db } from "@/lib/db";
@@ -37,10 +39,10 @@ export default function ExerciseDetail() {
       <div className="mt-2 flex flex-wrap gap-1">{usedIn.map((t) => <Badge key={t.id}>Workout {t.id}</Badge>)}{e.custom && <Badge tone="info">своё</Badge>}</div>
 
       <div className="mt-4">
-        <MovementDemo pattern={e.pattern} equipment={e.equipment} className="w-full" />
-        {hasDemo(e.pattern) && <p className="mt-1.5 text-center text-[11px] text-dim">Схема движения (не фото). Акцентом показан снаряд и траектория.</p>}
+        <ExerciseMedia e={e} className={hasPhoto(e.id) ? "aspect-[3/2] w-full" : "w-full"} />
+        <p className="mt-1.5 text-center text-[11px] text-dim">{hasPhoto(e.id) ? PHOTO_CREDIT : hasDemo(e.pattern) ? "Схема движения (фото для этого упражнения нет). Акцентом показан снаряд и траектория." : ""}</p>
       </div>
-      {hasDemo(e.pattern) && <><SectionTitle>Фазы движения</SectionTitle><MovementFrames pattern={e.pattern} equipment={e.equipment} /></>}
+      {(hasPhoto(e.id) || hasDemo(e.pattern)) && <><SectionTitle>Фазы движения</SectionTitle><ExerciseFrames e={e} /></>}
       <a href={yt} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-surface-2 py-3 text-sm font-semibold text-muted"><ExternalLink size={14} />Видео техники на YouTube (нужен интернет)</a>
 
       <SectionTitle>Работающие мышцы</SectionTitle>

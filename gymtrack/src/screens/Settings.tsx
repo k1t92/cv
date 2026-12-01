@@ -1,4 +1,5 @@
-import { Download, FileSpreadsheet, Share, ShieldCheck, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Share, ShieldCheck, Timer, Upload } from "lucide-react";
+import { DEFAULT_SHORTCUT, runSystemTimer } from "@/lib/timer";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Field, NumInput, Page, SectionTitle, confirmAction, cx, inputCls, useToast } from "@/components/ui";
 import { db, requestPersistence, saveSettings, seed } from "@/lib/db";
@@ -61,6 +62,31 @@ export default function SettingsScreen() {
         <label className="flex items-center justify-between text-sm"><span>Звук по окончании отдыха</span><input type="checkbox" checked={s.sound} onChange={(e) => saveSettings({ sound: e.target.checked })} className="size-5 accent-[var(--color-lime)]" /></label>
         <label className="flex items-center justify-between text-sm"><span>Вибрация (Android)</span><input type="checkbox" checked={s.vibrate} onChange={(e) => saveSettings({ vibrate: e.target.checked })} className="size-5 accent-[var(--color-lime)]" /></label>
         <p className="text-xs text-dim">iOS не даёт веб-приложениям звучать при заблокированном экране: таймер продолжит отсчёт, а при возвращении в приложение покажет, сколько прошло.</p>
+      </Card>
+
+      <SectionTitle>Системный таймер (Dynamic Island)</SectionTitle>
+      <Card className="space-y-3">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>Дублировать отдых в таймер iPhone<span className="block text-xs text-dim">Светится в Dynamic Island и звенит при заблокированном экране</span></span>
+          <input type="checkbox" checked={!!s.systemTimer} onChange={(e) => saveSettings({ systemTimer: e.target.checked })} className="size-5 shrink-0 accent-[var(--color-lime)]" />
+        </label>
+        <Field label="Название команды" hint="Должно совпадать с именем команды в приложении «Команды»">
+          <input className={inputCls} defaultValue={s.shortcutName ?? DEFAULT_SHORTCUT} onBlur={(e) => saveSettings({ shortcutName: e.target.value.trim() || DEFAULT_SHORTCUT })} />
+        </Field>
+        <Button className="w-full" onClick={() => runSystemTimer(10, s.shortcutName)}><Timer size={16} />Проверить: таймер на 10 секунд</Button>
+        <details className="rounded-xl bg-surface-2 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Как создать команду (один раз, ~1 минута)</summary>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
+            <li>Открой приложение <b className="text-ink">«Команды»</b> (Shortcuts) → вкладка «Команды» (Shortcuts) → <b className="text-ink">«+»</b> вверху справа.</li>
+            <li>Нажми «Добавить действие» (Add Action), найди <b className="text-ink">«Запустить таймер»</b> (Start Timer) и добавь его.</li>
+            <li>В действии нажми на число (30) → выбери переменную <b className="text-ink">«Входные данные команды»</b> (Shortcut Input). Единицы справа поставь <b className="text-ink">«секунды» (seconds)</b>.</li>
+            <li>Если появилась строка «Получать … из …» (Receive … from …), нажми на тип и оставь включённым <b className="text-ink">«Текст» (Text)</b>. В «Если нет входных данных» (If there's no input) выбери «Продолжить» (Continue).</li>
+            <li>Нажми на название вверху → «Переименовать» (Rename) → <b className="text-ink">{s.shortcutName ?? DEFAULT_SHORTCUT}</b> → «Готово».</li>
+            <li>Вернись сюда, включи переключатель выше и нажми <b className="text-ink">«Проверить»</b>. На вопрос «Открыть в „Командах“?» ответь «Открыть» (Open). Через 10 секунд таймер должен зазвенеть, пока он идёт — он виден в Dynamic Island.</li>
+            <li>Вернись в GymTrack свайпом по нижней полосе вправо или через «◀ GymTrack» в левом верхнем углу, если он появится.</li>
+          </ol>
+          <p className="mt-3 text-xs text-dim">Как работает: после DONE приложение ставит системный таймер на время отдыха из плана. Кнопки +15 с, Пауза и Skip меняют только встроенный таймер — системный изменить или остановить из веб-приложения нельзя (останови его в Dynamic Island).</p>
+        </details>
       </Card>
 
       <SectionTitle>Данные и резервная копия</SectionTitle>

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { BodyMap } from "@/components/BodyMap";
 import { ExercisePicker } from "@/components/ExercisePicker";
-import { MovementDemo } from "@/components/MovementDemo";
+import { ExerciseMedia, hasPhoto } from "@/components/ExercisePhoto";
 import { PlateCalcSheet } from "@/components/PlateCalc";
 import { RestTimerBar, RestTimerSheet } from "@/components/RestTimer";
 import { Badge, Button, Card, NumInput, Page, Sheet, confirmAction, cx, inputCls, useToast } from "@/components/ui";
@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { useActiveSession, useExerciseMap, useNow, useSessions, useSettings, useTemplates } from "@/lib/hooks";
 import { exerciseHistory, fmtDate, fmtKg, inCalibration, nextWorkoutId, prsForSet, recommend, records, type ExerciseEntry, type Recommendation } from "@/lib/logic";
 import { blankSet, finishSession, logFromPlan, mutate, startSession } from "@/lib/session";
-import { startTimer, stopTimer, unlockAudio } from "@/lib/timer";
+import { runSystemTimer, startTimer, stopTimer, unlockAudio } from "@/lib/timer";
 import { CYCLE, type ExerciseLog, type Session, type SessionNotes } from "@/lib/types";
 import { fmtRest } from "./Plan";
 
@@ -95,6 +95,7 @@ function Live({ s }: { s: Session }) {
     await mLog((l) => { const y = l.sets.find((z) => z.id === setId)!; Object.assign(y, { weight, reps, done: true, doneAt: Date.now() }); });
     if (prs.length) toast(`🏆 Новый рекорд: ${prs.join(", ")}`, "pr");
     startTimer(log.target.restSec, `${e?.name ?? ""} · подход ${i + 1}`);
+    if (settings.systemTimer) runSystemTimer(log.target.restSec, settings.shortcutName);
   }
 
   function applyIncrease(r: Recommendation) {
@@ -155,7 +156,7 @@ function Live({ s }: { s: Session }) {
 
         <div className="mt-3 grid grid-cols-[1fr_88px] gap-2">
           <button onClick={() => setTechOpen(true)} className="relative overflow-hidden rounded-2xl text-left">
-            {e && <MovementDemo pattern={e.pattern} equipment={e.equipment} className="aspect-[10/9] w-full" />}
+            {e && <ExerciseMedia e={e} controls={false} className={hasPhoto(e.id) ? "aspect-[4/3] w-full" : "aspect-[10/9] w-full"} />}
             <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-semibold"><Info size={12} />Техника</span>
           </button>
           <div className="rounded-2xl bg-surface-2 p-1.5">
@@ -241,7 +242,7 @@ function Live({ s }: { s: Session }) {
       <Sheet open={techOpen} onClose={() => setTechOpen(false)} title={e?.name}>
         {e && (
           <div className="space-y-4">
-            <MovementDemo pattern={e.pattern} equipment={e.equipment} className="w-full" />
+            <ExerciseMedia e={e} className="aspect-[3/2] w-full" />
             <Steps title="Выполнение" items={e.steps} />
             <Steps title="Частые ошибки" items={e.mistakes} tone="danger" />
             <Button className="w-full" onClick={() => { setTechOpen(false); nav(`/exercises/${e.id}`); }}><MoreHorizontal size={16} />Полная карточка упражнения</Button>

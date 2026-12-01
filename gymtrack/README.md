@@ -46,5 +46,7 @@ npm run build      # tsc + сборка в ./app (её и отдаёт GitHub Pa
 Сценарный тест в браузере: `npx vite preview --port 4317 & node scripts/e2e.cjs /tmp/out`.
 
 Стек: Vite + React 19 + TypeScript + Tailwind 4, Dexie (IndexedDB), Recharts, vite-plugin-pwa (Workbox).
-Иллюстрации — собственные SVG: `components/BodyMap.tsx` (мышцы, спереди/сзади),
+Фото техники (2 кадра, плавная анимация) — free-exercise-db, public domain: `scripts/fetch_photos.py`
+скачивает их в `public/exercises/`, список — `src/data/photos.ts`; пары проверены вручную.
+Для упражнений без фото — собственные SVG: `components/BodyMap.tsx` (мышцы, спереди/сзади),
 `components/MovementDemo.tsx` (фигура с обратной кинематикой: старт → движение → финиш).

@@ -129,6 +129,9 @@ export interface Settings {
   lastDeload?: string;   // YYYY-MM-DD
   deloadSnoozeUntil?: string;
   programConfirmed?: boolean;
+  /** Дублировать отдых в системный таймер iPhone через «Команды» (Dynamic Island, звук при блокировке). */
+  systemTimer?: boolean;
+  shortcutName?: string;
   sound: boolean;
   vibrate: boolean;
   updatedAt: number;
