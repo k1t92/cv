@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { useActiveSession, useExerciseMap, useNow, useSessions, useSettings, useTemplates } from "@/lib/hooks";
 import { exerciseHistory, fmtDate, fmtKg, inCalibration, nextWorkoutId, prsForSet, recommend, records, type ExerciseEntry, type Recommendation } from "@/lib/logic";
 import { blankSet, finishSession, logFromPlan, mutate, startSession } from "@/lib/session";
-import { startTimer, stopTimer, unlockAudio } from "@/lib/timer";
+import { runSystemTimer, startTimer, stopTimer, unlockAudio } from "@/lib/timer";
 import { CYCLE, type ExerciseLog, type Session, type SessionNotes } from "@/lib/types";
 import { fmtRest } from "./Plan";
 
@@ -95,6 +95,7 @@ function Live({ s }: { s: Session }) {
     await mLog((l) => { const y = l.sets.find((z) => z.id === setId)!; Object.assign(y, { weight, reps, done: true, doneAt: Date.now() }); });
     if (prs.length) toast(`🏆 Новый рекорд: ${prs.join(", ")}`, "pr");
     startTimer(log.target.restSec, `${e?.name ?? ""} · подход ${i + 1}`);
+    if (settings.systemTimer) runSystemTimer(log.target.restSec, settings.shortcutName);
   }
 
   function applyIncrease(r: Recommendation) {

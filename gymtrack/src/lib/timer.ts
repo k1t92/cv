@@ -103,6 +103,18 @@ export function stopTimer() {
   set(null);
 }
 
+// ───────── системный таймер iPhone через приложение «Команды»
+export const DEFAULT_SHORTCUT = "GymTimer";
+
+export function shortcutUrl(sec: number, name = DEFAULT_SHORTCUT): string {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name || DEFAULT_SHORTCUT)}&input=text&text=${Math.max(1, Math.round(sec))}`;
+}
+
+/** Запускает команду, которая ставит системный таймер на `sec` секунд. */
+export function runSystemTimer(sec: number, name?: string) {
+  window.location.href = shortcutUrl(sec, name);
+}
+
 // ───────── звук: iOS разрешает звук только после жеста пользователя, поэтому
 // AudioContext «разблокируется» при нажатии DONE.
 let ctx: AudioContext | null = null;

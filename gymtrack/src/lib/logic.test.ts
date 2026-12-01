@@ -97,3 +97,11 @@ describe("deload", () => {
     expect(deloadState({ programStart: "2026-09-01" }, [], now).strong).toBe(true);
   });
 });
+
+import { shortcutUrl } from "./timer";
+describe("system timer shortcut", () => {
+  it("builds a Shortcuts URL with seconds as text input", () => {
+    expect(shortcutUrl(180)).toBe("shortcuts://run-shortcut?name=GymTimer&input=text&text=180");
+    expect(shortcutUrl(90.4, "Мой таймер")).toBe("shortcuts://run-shortcut?name=%D0%9C%D0%BE%D0%B9%20%D1%82%D0%B0%D0%B9%D0%BC%D0%B5%D1%80&input=text&text=90");
+  });
+});
