@@ -44,3 +44,8 @@
 .anim-pulse { animation: pulse-ring 1.2s ease-out infinite; }
 .anim-flash { animation: flash .6s ease 3; }
 @media (prefers-reduced-motion: reduce) { .anim-rise, .anim-sheet, .anim-fade, .anim-pulse, .anim-flash { animation: none; } }
+
+/* смена двух кадров техники: держим положение 1, переходим, держим положение 2, возвращаемся */
+@keyframes swap { 0%, 35% { opacity: 0; } 50%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.anim-swap { animation: swap 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .anim-swap { animation-duration: 6s; } }
