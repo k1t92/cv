@@ -174,6 +174,21 @@ textarea{width:100%;min-height:120px;resize:vertical;font:13px/1.4 ui-monospace,
 .rows .sub{color:var(--muted);font-size:13.5px}
 .rows .empty{color:var(--muted);cursor:default}
 .label .cnt{font-weight:400}
+.qb{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;color:#fff;font:800 11.5px/1 system-ui,sans-serif;margin-right:6px;vertical-align:-5px}
+.mvline .qn{font-weight:600;font-size:14.5px}
+.why{margin-top:6px}
+.why p{margin:6px 0;line-height:1.45}
+#overlay .qbadge{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.review{margin:0 12px;padding:6px 14px 10px;border-radius:16px;background:var(--surface)}
+.rv-open{font-weight:600;padding:8px 0 4px}
+.rv-head,.rv-row{display:grid;grid-template-columns:1fr 64px 64px;align-items:center;padding:5px 0;font-size:14px}
+.rv-head b{font-size:12.5px;color:var(--muted);text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-row b{text-align:center;font-variant-numeric:tabular-nums}
+.rv-row span{display:flex;align-items:center}
+.rv-row .qb{vertical-align:0}
+.rv-row+.rv-row{border-top:1px solid var(--line)}
+.rv-acc b{font-size:17px}
 
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;z-index:9;opacity:0;transition:opacity .2s,transform .25s var(--ease);pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -260,6 +275,8 @@ select{font:inherit;color:var(--text);background:var(--surface-2);border:0;borde
   </div>
   <h2 class="label">Оценка</h2>
   <svg id="graph" viewBox="0 0 600 110" preserveAspectRatio="none"></svg>
+  <h2 class="label">Итоги</h2>
+  <div id="review" class="review"></div>
   <h2 class="label">Ваши ошибки <span id="summary" class="cnt"></span></h2>
   <ul id="missed" class="rows"></ul>
   <div id="notTakenSec">
@@ -422,15 +439,16 @@ class Engine {
     if (!job) return;
     if (line.startsWith('info ') && line.includes(' pv ') && !line.includes('bound')) {
       const mp = / multipv (\d+)/.exec(line);
-      if (mp && mp[1] !== '1') return;
       const sc = / score (cp|mate) (-?\d+)/.exec(line);
       if (!sc) return;
+      if (mp && mp[1] === '2') { job.alt = { type: sc[1], n: +sc[2], pv0: line.split(' pv ')[1].trim().split(/\s+/)[0] }; return; }
+      if (mp && mp[1] !== '1') return;
       const d = / depth (\d+)/.exec(line);
       job.info = { type: sc[1], n: +sc[2], depth: d ? +d[1] : 0, pv: line.split(' pv ')[1].trim().split(/\s+/) };
     } else if (line.startsWith('bestmove')) {
       const best = line.split(/\s+/)[1];
       this.cur = null;
-      job.resolve(job.info ? { ...job.info, best: best === '(none)' ? null : best, stopped: !!job.stopped } : null);
+      job.resolve(job.info ? { ...job.info, alt: job.alt || null, best: best === '(none)' ? null : best, stopped: !!job.stopped } : null);
       this.pump();
     }
   }
@@ -443,7 +461,8 @@ class Engine {
 
 let engine = null;     // анализ
 let playEngine = null; // игра против Stockfish
-const getEngine = () => engine || (engine = new Engine({ Hash: 32 }));
+// две линии: вторая нужна, чтобы понять, был ли ход единственным сильным («отличный ход»)
+const getEngine = () => engine || (engine = new Engine({ Hash: 32, MultiPV: 2 }));
 
 // ---------- оценки
 // Оценка хранится с точки зрения белых в пешках; мат в N кодируется как ±(1000 − N).
@@ -453,7 +472,9 @@ function toEval(r, fen) {
   if (r.type === 'mate') { mate = r.n; v = r.n > 0 ? 1000 - r.n : -1000 - r.n; }
   else v = r.n / 100;
   if (black) { v = -v; if (mate !== null) mate = -mate; }
-  return { v, mate, best: r.best, pv: (r.pv || []).slice(0, PV_PLIES + 2), d: r.depth };
+  const e = { v, mate, best: r.best, pv: (r.pv || []).slice(0, PV_PLIES + 2), d: r.depth };
+  if (r.alt && r.alt.pv0) { const x = toEval({ type: r.alt.type, n: r.alt.n }, fen); e.alt = { v: x.v, mate: x.mate, best: r.alt.pv0 }; }
+  return e;
 }
 function terminalEval(fen) {
   const ch = new Chess(fen);
@@ -472,12 +493,22 @@ function fmtEval(e) {
 const fmtLoss = x => x.toFixed(1);
 
 const CLS = {
-  inacc:   { name: 'неточность', sym: '?!', css: 'inacc' },
-  mistake: { name: 'ошибка',     sym: '?',  css: 'mist' },
-  blunder: { name: 'зевок',      sym: '??', css: 'blun' },
-  miss:    { name: 'упущен мат', sym: '#?', css: 'miss' },
+  brilliant: { name: 'Блестящий ход', sym: '!!', col: '#1fb0a6' },
+  great:     { name: 'Отличный ход',  sym: '!',  col: '#5b8bc4' },
+  best:      { name: 'Лучший ход',    sym: '★',  col: '#7fb04a' },
+  excellent: { name: 'Превосходно',   sym: '✓',  col: '#8fbf5a' },
+  good:      { name: 'Хороший ход',   sym: '✓',  col: '#9aae86' },
+  book:      { name: 'Теория',        sym: '≡',  col: '#a98a68' },
+  forced:    { name: 'Вынужденный',   sym: '→',  col: '#98a0a6' },
+  inacc:     { name: 'Неточность',    sym: '?!', col: '#e9b030' },
+  mistake:   { name: 'Ошибка',        sym: '?',  col: '#f28c28' },
+  miss:      { name: 'Промах',        sym: '✕',  col: '#f0605a' },
+  blunder:   { name: 'Зевок',         sym: '??', col: '#e0302a' },
 };
-const ann = cls => cls ? `<span class="a t-${CLS[cls].css}">${CLS[cls].sym}</span>` : '';
+const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inacc', 'mistake', 'miss', 'blunder'];
+const NOTABLE = ['brilliant', 'great', 'inacc', 'mistake', 'miss', 'blunder'];
+const qbadge = cls => `<span class="qb" style="background:${CLS[cls].col}">${CLS[cls].sym}</span>`;
+const ann = cls => cls && NOTABLE.includes(cls) ? `<span class="a" style="color:${CLS[cls].col}">${CLS[cls].sym}</span>` : '';
 
 // ---------- нотация
 const RU = { K: 'Кр', Q: 'Ф', R: 'Л', B: 'С', N: 'К' };
@@ -556,38 +587,246 @@ S.showBest = prefs.showBest !== false;
 
 // ---------- классификация ходов
 function derive(g) {
+  if (!g.book) g.book = [];
   const per = [], missed = [], notTaken = [];
-  const counts = { inacc: 0, mistake: 0, blunder: 0, miss: 0 };
+  const counts = { w: {}, b: {} }, acc = { w: [], b: [] };
   for (let k = 0; k < g.moves.length; k++) {
     const a = g.evals[k], b = g.evals[k + 1], mv = g.moves[k];
     if (!a || !b) { per.push(null); continue; }
-    const s = mv.color === 'w' ? 1 : -1;
-    const before = s * a.v, after = s * b.v;
-    const isBest = a.best === mv.uci;
-    const loss = isBest ? 0 : Math.max(0, clamp(before) - clamp(after));
-    // в уже решённых позициях (+9 → +7) потеря в пешках не значит ничего: смотрим, изменились ли шансы
-    const wcDrop = isBest ? 0 : winChance(before) - winChance(after);
-    let cls = null;
-    if (!isBest && a.mate !== null && s * a.mate > 0 && s * a.mate <= 5 && after < 500) cls = 'miss';
-    else if (wcDrop >= 0.03) cls = loss >= 3 ? 'blunder' : loss >= 1.5 ? 'mistake' : loss >= 0.5 ? 'inacc' : null;
-    per.push({ loss, cls, isBest });
+    const info = classify(g, k, a, b, mv, per[k - 1]);
+    per.push(info);
+    counts[mv.color][info.cls] = (counts[mv.color][info.cls] || 0) + 1;
+    acc[mv.color].push(moveAccuracy(info.drop));
     if (mv.color === g.my) {
-      if (cls) { counts[cls]++; missed.push(k); }
-    } else if (a.best && !isBest && loss >= 1) {
+      if (BAD.includes(info.cls)) missed.push(k);
+    } else if (a.best && !info.isBest && info.loss >= 1) {
       // соперник мог взять мою фигуру (лучший ход — взятие), но сыграл другое
       const m = tryMove(new Chess(g.fens[k]), a.best);
-      if (m && m.captured) notTaken.push({ k, san: m.san, piece: m.captured, sq: m.to, loss });
+      if (m && m.captured) notTaken.push({ k, san: m.san, piece: m.captured, sq: m.to, loss: info.loss });
     }
   }
-  return { per, missed, notTaken, counts };
+  return { per, missed, notTaken, counts, mine: counts[g.my], accuracy: { w: sideAccuracy(acc.w), b: sideAccuracy(acc.b) } };
+}
+
+// ---------- оценка ходов по шкале шансов на победу (как в chess.com) и объяснения
+// Пороги — по падению шансов стороны, которая ходила: до 2% превосходно, до 5% хорошо,
+// 5–10% неточность, 10–20% ошибка, больше 20% зевок.
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+const BAD = ['inacc', 'mistake', 'miss', 'blunder'];
+function classify(g, k, a, b, mv, prev) {
+  const s = mv.color === 'w' ? 1 : -1;
+  const before = s * a.v, after = s * b.v;
+  const isBest = a.best === mv.uci;
+  const wb = winChance(before), wa = winChance(after);
+  const drop = isBest ? 0 : Math.max(0, wb - wa);
+  const loss = isBest ? 0 : Math.max(0, clamp(before) - clamp(after));
+  const res = { loss, drop, isBest, cls: null };
+  if (BOOK && g.book && g.book[k]) { res.cls = 'book'; return res; }
+  const chB = new Chess(g.fens[k]);
+  if (chB.moves().length === 1) { res.cls = 'forced'; return res; }
+  const oppErred = prev && ['mistake', 'blunder', 'miss'].includes(prev.cls);
+  if (!isBest && a.mate !== null && s * a.mate > 0 && s * a.mate <= 5 && after < 500) res.cls = 'miss';
+  else if (drop >= 0.10 && oppErred) res.cls = 'miss';
+  else if (drop >= 0.20) res.cls = 'blunder';
+  else if (drop >= 0.10) res.cls = 'mistake';
+  else if (drop >= 0.05) res.cls = 'inacc';
+  else if (isBest || drop < 0.005) {
+    const chA = new Chess(g.fens[k + 1]);
+    const piece = chA.get(mv.to);
+    // жертва: фигура (не пешка) встала под бой и отдаётся дешевле, чем стоит, а позиция после хода не хуже
+    const sac = piece && !'pk'.includes(piece.type) && isHangingSq(chA, mv.to) && (VAL[mv.captured] || 0) < VAL[piece.type];
+    const prevMv = g.moves[k - 1];
+    const recapture = mv.captured && prevMv && prevMv.captured && prevMv.to === mv.to;
+    const matesAfter = b.mate && s * b.mate > 0;
+    if (chA.isCheckmate()) res.cls = 'best';
+    else if (sac && !recapture && wa >= 0.45 && (wb < 0.95 || matesAfter)) res.cls = 'brilliant';
+    else if (a.alt && !mv.captured && wb - winChance(s * a.alt.v) >= 0.15 && wa >= 0.3) res.cls = 'great';
+    else res.cls = 'best';
+  }
+  else res.cls = drop < 0.02 ? 'excellent' : 'good';
+  return res;
+}
+// точность по формуле Lichess: 103.17·e^(−0.0435·падение%) − 3.17
+const moveAccuracy = drop => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop * 100) - 3.1669));
+function sideAccuracy(list) {
+  if (!list.length) return null;
+  const mean = list.reduce((x, y) => x + y, 0) / list.length;
+  const harm = list.length / list.reduce((x, y) => x + 1 / Math.max(1, y), 0);
+  return (mean + harm) / 2;
+}
+
+// дебютная книга: позиции из базы дебютов Lichess (CC0)
+let BOOK = null;
+fetch('chess-openings.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { BOOK = j; if (S.g) { markBook(S.g); scheduleRefresh(); } } }).catch(() => {});
+const posKey = fen => hash(fen.split(' ').slice(0, 4).join(' '));
+function markBook(g) {
+  g.book = []; g.bookName = []; g.opening = null;
+  let inBook = true;
+  for (let k = 0; k < g.moves.length; k++) {
+    const idx = BOOK ? BOOK.p[posKey(g.fens[k + 1])] : undefined;
+    inBook = inBook && idx !== undefined;
+    g.book.push(inBook);
+    if (inBook && idx >= 0) g.opening = BOOK.names[idx];
+    g.bookName.push(g.opening); // название дебюта на этот момент партии
+  }
+}
+
+// --- разбор позиции для объяснений
+const PN = {
+  nom: { p: 'пешка', n: 'конь', b: 'слон', r: 'ладья', q: 'ферзь', k: 'король' },
+  acc: { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' },
+  ins: { p: 'пешкой', n: 'конём', b: 'слоном', r: 'ладьёй', q: 'ферзём', k: 'королём' },
+};
+const ACC_N = { p: ['пешку', 'пешки', 'пешек'], n: ['коня', 'коня', 'коней'], b: ['слона', 'слона', 'слонов'], r: ['ладью', 'ладьи', 'ладей'], q: ['ферзя', 'ферзя', 'ферзей'] };
+const cap1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const sqAt = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8 ? String.fromCharCode(97 + f) + (r + 1) : null;
+function isHangingSq(ch, sq) {
+  const p = ch.get(sq); if (!p || p.type === 'k') return false;
+  const att = ch.attackers(sq, p.color === 'w' ? 'b' : 'w'); if (!att.length) return false;
+  if (!ch.attackers(sq, p.color).length) return true;
+  return Math.min(...att.map(a => VAL[ch.get(a).type])) < VAL[p.type];
+}
+function piecesOf(ch, color) {
+  const out = [];
+  ch.board().forEach((row, i) => row.forEach((p, j) => { if (p && p.color === color) out.push({ sq: String.fromCharCode(97 + j) + (8 - i), type: p.type }); }));
+  return out;
+}
+// связка или сквозной удар линейной фигурой, стоящей на sq
+function lineTactic(ch, sq) {
+  const p = ch.get(sq); if (!p || !'brq'.includes(p.type)) return null;
+  const dirs = [];
+  if (p.type !== 'b') dirs.push([1, 0], [-1, 0], [0, 1], [0, -1]);
+  if (p.type !== 'r') dirs.push([1, 1], [1, -1], [-1, 1], [-1, -1]);
+  const f0 = sq.charCodeAt(0) - 97, r0 = +sq[1] - 1;
+  for (const [df, dr] of dirs) {
+    const hits = [];
+    for (let i = 1; i < 8 && hits.length < 2; i++) {
+      const s2 = sqAt(f0 + df * i, r0 + dr * i); if (!s2) break;
+      const q = ch.get(s2); if (q) hits.push({ sq: s2, ...q });
+    }
+    if (hits.length < 2 || hits[0].color === p.color || hits[1].color === p.color) continue;
+    const [x, y] = hits;
+    if (x.type !== 'k' && (y.type === 'k' || VAL[y.type] > VAL[x.type]) && (x.type !== 'p' || 'kq'.includes(y.type)))
+      return `связывает ${PN.acc[x.type]} на ${x.sq} с ${PN.ins[y.type]}`;
+    if (x.type !== 'k' && VAL[x.type] > VAL[y.type] && VAL[y.type] >= 3)
+      return `сквозной удар: ${PN.nom[x.type]} уйдёт — и под ударом ${PN.nom[y.type]} на ${y.sq}`;
+  }
+  return null;
+}
+// что делает ход — короткие фразы со строчной буквы
+function moveFacts(fen, u) {
+  const before = new Chess(fen), m = tryMove(new Chess(fen), u);
+  if (!m) return [];
+  const after = new Chess(m.after), me = m.color, op = me === 'w' ? 'b' : 'w';
+  if (after.isCheckmate()) return ['ставит мат'];
+  const out = [];
+  if (m.flags.includes('k') || m.flags.includes('q')) out.push('рокировка: король уходит из центра, ладья включается в игру');
+  if (m.captured) out.push(`берёт ${PN.acc[m.captured]} на ${m.to}`);
+  if (m.promotion) out.push(`пешка превращается в ${PN.acc[m.promotion]}`);
+  const targets = piecesOf(after, op).filter(t => t.type !== 'k' && VAL[t.type] >= 3 && after.attackers(t.sq, me).includes(m.to) && (VAL[t.type] > VAL[m.piece] || isHangingSq(after, t.sq)));
+  const check = after.inCheck();
+  if (check && targets.length) out.push(`шах и одновременно нападение на ${PN.acc[targets[0].type]} — вилка`);
+  else if (targets.length >= 2) out.push(`вилка: ${PN.nom[m.piece]} нападает сразу на ${PN.acc[targets[0].type]} и ${PN.acc[targets[1].type]}`);
+  else if (check) out.push('шах');
+  else if (targets.length) out.push(`нападает на ${PN.acc[targets[0].type]} на ${targets[0].sq}`);
+  const lt = lineTactic(after, m.to); if (lt) out.push(lt);
+  // вскрытое нападение: после хода другая фигура бьёт ценную фигуру соперника
+  for (const t of piecesOf(after, op)) {
+    if (VAL[t.type] < 5) continue;
+    const by = after.attackers(t.sq, me).filter(x => x !== m.to && !before.attackers(t.sq, me).includes(x));
+    if (by.length) { out.push(`вскрытое нападение: ${PN.nom[after.get(by[0]).type]} теперь бьёт ${t.type === 'k' ? 'короля' : PN.acc[t.type]}`); break; }
+  }
+  if (isHangingSq(after, m.to) && !(m.captured && VAL[m.captured] >= VAL[m.piece])) out.push(`${PN.nom[m.piece]} на ${m.to} остаётся под боем`);
+  else for (const t of piecesOf(after, me)) {
+    if (t.sq !== m.to && isHangingSq(after, t.sq) && !isHangingSq(before, t.sq)) { out.push(`оставляет без защиты ${PN.acc[t.type]} на ${t.sq}`); break; }
+  }
+  if (!out.length) {
+    const n = +fen.split(' ')[5];
+    const backRank = me === 'w' ? '1' : '8';
+    if ('nb'.includes(m.piece) && m.from[1] === backRank && n <= 12) out.push(`развивает ${PN.acc[m.piece]}`);
+    else if (m.piece === 'p' && ['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(m.to) && n <= 10) out.push('борется за центр');
+    else if (m.piece === 'q' && n <= 6) out.push('ранний выход ферзя: соперник сможет нападать на него с выигрышем темпа');
+    else if (m.piece === 'k' && new RegExp(me === 'w' ? '[KQ]' : '[kq]').test(before.fen().split(' ')[2])) out.push('ход королём лишает права на рокировку');
+  }
+  return out.slice(0, 3);
+}
+// предостережения не годятся для описания лучшего хода
+const goodFacts = f => f.filter(x => !/под боем|без защиты|ранний выход|лишает права/.test(x));
+// чем кончается вариант для стороны side: кто что забрал, мат
+function lineOutcome(fen, pv, side, plies = 6) {
+  const ch = new Chess(fen), got = { w: {}, b: {} };
+  for (const u of pv.slice(0, plies)) {
+    const m = tryMove(ch, u); if (!m) break;
+    if (m.captured) got[m.color][m.captured] = (got[m.color][m.captured] || 0) + 1;
+  }
+  if (ch.isCheckmate()) return Object.assign(new String(ch.turn() === side ? 'вам ставят мат' : 'вы ставите мат'), { net: ch.turn() === side ? -99 : 99 });
+  const op = side === 'w' ? 'b' : 'w', mine = { ...got[side] }, theirs = { ...got[op] };
+  for (const t of Object.keys(VAL)) { const c = Math.min(mine[t] || 0, theirs[t] || 0); if (c) { mine[t] -= c; theirs[t] -= c; } }
+  const words = o => Object.entries(o).filter(([t, c]) => c > 0 && t !== 'k').sort((x, y) => VAL[y[0]] - VAL[x[0]])
+    .map(([t, c]) => c === 1 ? ACC_N[t][0] : `${c} ${plural(c, ACC_N[t])}`).join(' и ');
+  const net = Object.entries(mine).reduce((x, [t, c]) => x + VAL[t] * c, 0) - Object.entries(theirs).reduce((x, [t, c]) => x + VAL[t] * c, 0);
+  const w1 = words(mine), w2 = words(theirs);
+  const txt = w1 && w2 ? (net > 0 ? `вы отдаёте ${w2}, но забираете ${w1}` : net < 0 ? `вы забираете ${w1}, но теряете ${w2}` : '')
+    : w1 ? `вы выигрываете ${w1}` : w2 ? `вы теряете ${w2}` : '';
+  return Object.assign(new String(txt), { net });
+}
+function evalWords(e) {
+  if (!e) return '';
+  if (e.end === 'mate') return 'партия закончилась матом';
+  if (e.end === 'draw') return 'ничья';
+  if (e.mate) return `${e.mate > 0 ? 'белые' : 'чёрные'} ставят мат в ${Math.abs(e.mate)} ${plural(Math.abs(e.mate), ['ход', 'хода', 'ходов'])}`;
+  const v = Math.abs(e.v), side = e.v > 0 ? 'белых' : 'чёрных';
+  if (v < 0.4) return 'позиция примерно равна';
+  if (v < 1.2) return `небольшой перевес у ${side}`;
+  if (v < 2.5) return `заметный перевес у ${side}`;
+  return `решающий перевес у ${side}`;
+}
+// объяснение хода k: что делает, почему так или чем плох, что было лучше, к чему ведёт
+function explainMove(g, k, info) {
+  const mv = g.moves[k], a = g.evals[k], b = g.evals[k + 1];
+  if (!a || !b || !info) return '';
+  const side = mv.color, cls = info.cls, ps = [];
+  const facts = moveFacts(g.fens[k], mv.uci);
+  if (facts.length) ps.push(cap1(facts.join('; ')) + '.');
+  const bestSan = a.best ? ru(sanOf(g.fens[k], a.best) || '') : '';
+  if (cls === 'book') ps.push(`Теоретический ход${g.bookName && g.bookName[k] ? ` — ${esc(g.bookName[k])}` : ''}.`);
+  else if (cls === 'forced') ps.push('Других ходов не было.');
+  else if (cls === 'brilliant') ps.push(`Жертва: ${PN.nom[new Chess(g.fens[k + 1]).get(mv.to).type]} отдаётся, но движок считает это сильнейшим ходом. Вероятное продолжение: ${esc(pvLine(g.fens[k + 1], b.pv, 5))}.`);
+  else if (cls === 'great') ps.push(`Единственный сильный ход: следующий по силе вариант, ${esc(ru(sanOf(g.fens[k], a.alt.best) || ''))}, даёт только ${fmtEval(a.alt)}.`);
+  else if (cls === 'best') ps.push('Лучший ход по оценке движка.');
+  else if (cls === 'excellent' || cls === 'good') ps.push(`${cls === 'excellent' ? 'Почти не уступает лучшему' : 'Неплохо, но есть точнее'}: ${esc(bestSan)} (${fmtEval(a)}).`);
+  else {
+    const prev = g.moves[k - 1], prevInfo = k > 0 ? S.derived?.per?.[k - 1] : null;
+    if (prevInfo && ['mistake', 'blunder', 'miss'].includes(prevInfo.cls)) ps.push(`Соперник ошибся ходом ${esc(ru(prev.san))}, и это можно было наказать.`);
+    if (a.mate && (side === 'w' ? a.mate > 0 : a.mate < 0)) ps.push(`Был мат в ${Math.abs(a.mate)}: ${esc(pvLine(g.fens[k], a.pv, 2 * Math.abs(a.mate) - 1))}.`);
+    if (b.mate && (side === 'w' ? b.mate < 0 : b.mate > 0)) ps.push(`Ход пропускает мат: ${esc(pvLine(g.fens[k + 1], b.pv, 2 * Math.abs(b.mate)))}.`);
+    else if (b.pv[0]) {
+      const reply = ru(sanOf(g.fens[k + 1], b.pv[0]) || '');
+      const rf = goodFacts(moveFacts(g.fens[k + 1], b.pv[0]))[0];
+      // считаем материал вместе с самим ходом: «слон взял коня, ферзь взял слона» — это размен, а не потеря
+      const out = lineOutcome(g.fens[k], [mv.uci, ...b.pv], side, 7);
+      ps.push(`Чем плохо: соперник отвечает <b>${esc(reply)}</b>${rf ? ` — ${esc(rf)}` : ''}` +
+        (out.net < 0 ? `, и в итоге ${out}.` : `. ${out.net > 0 ? 'По материалу вы впереди' : 'Материал равный'}, но позиция ухудшается: ${fmtEval(a)} → ${fmtEval(b)}.`));
+    }
+    if (a.best) {
+      const bf = goodFacts(moveFacts(g.fens[k], a.best))[0];
+      const out = lineOutcome(g.fens[k], a.pv, side);
+      ps.push(`Лучше было <b>${esc(bestSan)}</b>${bf ? ` — ${esc(bf)}` : ''}${out.net > 0 ? `; ${out}` : ''} (${fmtEval(a)}). Вариант: ${esc(pvLine(g.fens[k], a.pv, 5))}.`);
+    }
+  }
+  // даже «неплохой» ход в проигранной позиции может пропускать мат — скажем об этом
+  if (!BAD.includes(cls) && b.mate && (side === 'w' ? b.mate < 0 : b.mate > 0) && !(a.mate && (side === 'w' ? a.mate < 0 : a.mate > 0)))
+    ps.push(`Но ход пропускает мат: ${esc(pvLine(g.fens[k + 1], b.pv, 2 * Math.abs(b.mate)))}.`);
+  ps.push(`<span class="k">${cap1(evalWords(b))}.</span>`);
+  return ps.map(p => `<p>${p}</p>`).join('');
 }
 
 // ---------- сохранение
-function compactEval(e) { return e ? [Math.round(e.v * 100) / 100, e.mate, e.best, e.pv.join(' '), e.end || 0] : 0; }
-function expandEval(a) { return a ? { v: a[0], mate: a[1], best: a[2], pv: a[3] ? a[3].split(' ') : [], end: a[4] || undefined } : null; }
+function compactEval(e) { return e ? [Math.round(e.v * 100) / 100, e.mate, e.best, e.pv.join(' '), e.end || 0, ...(e.alt ? [Math.round(e.alt.v * 100) / 100, e.alt.mate, e.alt.best] : [])] : 0; }
+function expandEval(a) { return a ? { v: a[0], mate: a[1], best: a[2], pv: a[3] ? a[3].split(' ') : [], end: a[4] || undefined, alt: a.length > 5 ? { v: a[5], mate: a[6], best: a[7] } : undefined } : null; }
 function saveGame(g) {
   let list = store.get(STORE_KEY, []).filter(x => x.id !== g.id);
-  list.unshift({ id: g.id, src: g.src, t: Date.now(), pgn: g.pgn, my: g.my, colorPref: g.colorPref, depth: g.depth, h: pickHeaders(g.headers), ev: g.evals.map(compactEval) });
+  list.unshift({ id: g.id, src: g.src, fv: 2, t: Date.now(), pgn: g.pgn, my: g.my, colorPref: g.colorPref, depth: g.depth, h: pickHeaders(g.headers), ev: g.evals.map(compactEval) });
   list = list.slice(0, MAX_SAVED);
   while (list.length && !store.set(STORE_KEY, list)) list.pop(); // переполнение — выкидываем самые старые
 }
@@ -680,9 +919,11 @@ function openGame(pgnText, { saved = null, src = null } = {}) {
     const g = { ...parsed, src: src || (saved && saved.src) || null, pgn: pgnText.trim(), my, colorPref, depth, evals: new Array(parsed.fens.length).fill(null) };
     // если партия уже разбиралась на такой же или большей глубине — берём сохранённые оценки
     const prevSaved = saved || store.get(STORE_KEY, []).find(x => x.id === g.id);
-    if (prevSaved && prevSaved.ev.length === g.evals.length && prevSaved.depth >= depth) {
+    // старые разборы (до оценки «отличный ход») пересчитываем: в них нет второй линии движка
+    if (prevSaved && prevSaved.fv >= 2 && prevSaved.ev.length === g.evals.length && prevSaved.depth >= depth) {
       g.evals = prevSaved.ev.map(expandEval); g.depth = prevSaved.depth;
     }
+    markBook(g);
     S.g = g; S.ply = 0; S.orient = my; S.sel = null;
     resetPieces();
     renderTitle();
@@ -818,7 +1059,8 @@ function boardView() {
   if (S.mode === 'play') return { fen: PL.ch.fen(), last: PL.last, best: null };
   const mv = g.moves[S.ply - 1];
   const e = g.evals[S.ply];
-  return { fen: g.fens[S.ply], last: mv ? { from: mv.from, to: mv.to } : null, best: S.showBest && e ? e.best : null };
+  const info = S.ply && S.derived ? S.derived.per[S.ply - 1] : null;
+  return { fen: g.fens[S.ply], last: mv ? { from: mv.from, to: mv.to } : null, best: S.showBest && e ? e.best : null, badge: info ? { sq: mv.to, cls: info.cls } : null };
 }
 function drawBoard() {
   const v = boardView();
@@ -862,6 +1104,12 @@ function drawBoard() {
     o += '</g>';
   }
   if (v.best) o += `<g>${arrow(v.best.slice(0, 2), v.best.slice(2, 4))}</g>`;
+  if (v.badge) {
+    // значок качества хода в углу клетки, куда пошла фигура
+    const [x, y] = sqXY(v.badge.sq), c = CLS[v.badge.cls], cx = x + 80, cy = y + 20;
+    o += `<g class="qbadge" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="19" fill="${c.col}" stroke="#fff" stroke-width="3"/>` +
+      `<text x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="central" fill="#fff" font-weight="800" font-size="${c.sym.length > 1 ? 18 : 22}" font-family="system-ui,sans-serif">${c.sym}</text></g>`;
+  }
   const ov = $('overlay');
   if (ov.dataset.key !== o) { ov.innerHTML = o; ov.dataset.key = o; } // не перезапускать анимацию появления без нужды
 }
@@ -989,20 +1237,16 @@ function renderInfo(plyChanged) {
   let h = '';
   if (p === 0) h += `<div class="mvline"><span class="mv">Начальная позиция</span></div>`;
   else {
-    const k = p - 1, mv = g.moves[k], info = d.per[k], a = g.evals[k];
-    h += `<div class="mvline"><span class="mv">${esc(moveLabel(g.fens[k], mv.san))}</span>${info ? ann(info.cls) : ''}<span class="ev">${fmtEval(g.evals[p])}</span></div>`;
-    if (info && info.cls && a && a.best) {
-      h += `<div class="hint"><span class="t-${CLS[info.cls].css}">${CLS[info.cls].name[0].toUpperCase() + CLS[info.cls].name.slice(1)}.</span> Лучше было <b>${esc(ru(sanOf(g.fens[k], a.best) || '?'))}</b>${info.cls !== 'miss' ? ` <span class="k">(−${fmtLoss(info.loss)})</span>` : ''}</div>`;
-    } else if (info && info.isBest) h += `<div class="hint t-best">Лучший ход</div>`;
+    const k = p - 1, mv = g.moves[k], info = d.per[k];
+    h += `<div class="mvline">${info ? qbadge(info.cls) : ''}<span class="mv">${esc(moveLabel(g.fens[k], mv.san))}</span>${info ? `<span class="qn" style="color:${CLS[info.cls].col}">${CLS[info.cls].name}</span>` : ''}<span class="ev">${fmtEval(g.evals[p])}</span></div>`;
+    h += info ? `<div class="why">${explainMove(g, k, info)}</div>` : `<div class="why k">${S.analysing ? 'Считаю…' : ''}</div>`;
   }
   const e = g.evals[p];
   if (e && e.end) h += `<div class="best"><b>${e.end === 'mate' ? 'Мат' : 'Ничья'}</b></div>`;
   else if (e) {
-    h += `<div class="best"><span class="k">Сильнее всего</span><b>${esc(ru(sanOf(g.fens[p], e.best) || '—'))}</b><span class="ev">${fmtEval(e)}</span></div>`;
+    h += `<div class="best"><span class="k">Дальше сильнее всего</span><b>${esc(ru(sanOf(g.fens[p], e.best) || '—'))}</b><span class="ev">${fmtEval(e)}</span></div>`;
     h += `<div class="pv">${esc(pvLine(g.fens[p], e.pv))}</div>`;
-    const nx = d.per[p];
-    if (nx && nx.cls && g.moves[p].color === g.my) h += `<div class="pv">В партии: ${esc(ru(g.moves[p].san))} ${ann(nx.cls)}</div>`;
-  } else h += `<div class="best k">${S.analysing ? 'Считаю…' : 'Позиция не проанализирована'}</div>`;
+  } else if (p === 0) h += `<div class="best k">${S.analysing ? 'Считаю…' : 'Позиция не проанализирована'}</div>`;
   if (box.dataset.key !== h) {
     box.innerHTML = h; box.dataset.key = h;
     if (plyChanged) { box.classList.remove('fade'); void box.offsetWidth; box.classList.add('fade'); }
@@ -1027,10 +1271,11 @@ function renderGraph() {
   s += `<line x1="${X(cur)}" x2="${X(cur)}" y1="0" y2="${H}" style="stroke:var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
   // viewBox растянут (preserveAspectRatio="none"), поэтому точки — эллипсы, круглые на экране
   const rx = (4 * W / (svg.clientWidth || W)).toFixed(2), ry = (4 * H / (svg.clientHeight || H)).toFixed(2);
-  for (const k of S.derived.missed) {
-    const e = g.evals[k + 1]; if (!e) continue;
-    s += `<ellipse cx="${X(k + 1)}" cy="${Y(e.v)}" rx="${rx}" ry="${ry}" style="fill:var(--${CLS[S.derived.per[k].cls].css})"/>`;
-  }
+  S.derived.per.forEach((info, k) => {
+    if (!info || !NOTABLE.includes(info.cls) || g.moves[k].color !== g.my) return;
+    const e = g.evals[k + 1];
+    s += `<ellipse cx="${X(k + 1)}" cy="${Y(e.v)}" rx="${rx}" ry="${ry}" style="fill:${CLS[info.cls].col}"/>`;
+  });
   svg.innerHTML = s;
 }
 {
@@ -1048,18 +1293,19 @@ function renderGraph() {
 
 // ---------- списки
 function renderMissed() {
-  const g = S.g, d = S.derived, c = d.counts;
+  const g = S.g, d = S.derived, c = d.mine;
   const done = g.evals.every(Boolean);
+  renderReview();
   const parts = [];
   if (c.blunder) parts.push(`${c.blunder} ${plural(c.blunder, ['зевок', 'зевка', 'зевков'])}`);
+  if (c.miss) parts.push(`${c.miss} ${plural(c.miss, ['промах', 'промаха', 'промахов'])}`);
   if (c.mistake) parts.push(`${c.mistake} ${plural(c.mistake, ['ошибка', 'ошибки', 'ошибок'])}`);
   if (c.inacc) parts.push(`${c.inacc} ${plural(c.inacc, ['неточность', 'неточности', 'неточностей'])}`);
-  if (c.miss) parts.push(`${c.miss} ${plural(c.miss, ['упущенный мат', 'упущенных мата', 'упущенных матов'])}`);
   $('summary').textContent = parts.length ? '· ' + parts.join(', ') : '';
   $('missed').innerHTML = d.missed.length ? d.missed.map(k => {
     const mv = g.moves[k], a = g.evals[k], b = g.evals[k + 1], cls = d.per[k].cls;
-    return `<li data-k="${k}"><div class="top"><b>${esc(moveLabel(g.fens[k], mv.san))}</b>${ann(cls)}<span class="ev">${fmtEval(a)} → ${fmtEval(b)}</span></div>
-      <div class="sub"><span class="t-${CLS[cls].css}">${CLS[cls].name}</span> · лучше ${esc(ru(sanOf(g.fens[k], a.best) || '?'))}</div></li>`;
+    return `<li data-k="${k}"><div class="top">${qbadge(cls)}<b>${esc(moveLabel(g.fens[k], mv.san))}</b><span class="ev">${fmtEval(a)} → ${fmtEval(b)}</span></div>
+      <div class="sub"><span style="color:${CLS[cls].col}">${CLS[cls].name}</span> · лучше ${esc(ru(sanOf(g.fens[k], a.best) || '?'))}</div></li>`;
   }).join('') : `<li class="empty">${done ? 'Нет' : 'Анализ идёт…'}</li>`;
   $('notTakenSec').hidden = done && !d.notTaken.length;
   $('notTaken').innerHTML = d.notTaken.length ? d.notTaken.map(x => {
@@ -1067,6 +1313,20 @@ function renderMissed() {
     return `<li data-k="${x.k}"><div class="top"><b>${esc(numPrefix(g.fens[x.k], true).trim())}</b> ${PIECE_ACC[x.piece]} на ${x.sq}<span class="ev">${esc(ru(x.san))}</span></div>
       <div class="sub">сыграл ${esc(ru(mv.san))}</div></li>`;
   }).join('') : `<li class="empty">Анализ идёт…</li>`;
+}
+// итоги партии: точность и сколько ходов какого качества у каждой стороны
+function renderReview() {
+  const g = S.g, d = S.derived, h = g.headers;
+  const me = g.my, op = me === 'w' ? 'b' : 'w';
+  const nm = c => esc((c === 'w' ? h.White : h.Black) || (c === 'w' ? 'Белые' : 'Чёрные'));
+  const accTxt = c => d.accuracy[c] === null ? '—' : d.accuracy[c].toFixed(1);
+  let t = `<div class="rv-head"><span></span><b>Вы</b><b>${nm(op)}</b></div>`;
+  t += `<div class="rv-row rv-acc"><span>Точность</span><b>${accTxt(me)}</b><b>${accTxt(op)}</b></div>`;
+  for (const cls of ORDER) {
+    t += `<div class="rv-row"><span>${qbadge(cls)}${CLS[cls].name}</span><b style="color:${d.counts[me][cls] ? CLS[cls].col : 'var(--muted)'}">${d.counts[me][cls] || 0}</b><b style="color:${d.counts[op][cls] ? CLS[cls].col : 'var(--muted)'}">${d.counts[op][cls] || 0}</b></div>`;
+  }
+  if (g.opening) t = `<div class="rv-open">${esc(g.opening)}</div>` + t;
+  if ($('review').dataset.key !== t) { $('review').innerHTML = t; $('review').dataset.key = t; }
 }
 for (const id of ['missed', 'notTaken']) $(id).addEventListener('click', e => {
   const li = e.target.closest('li[data-k]'); if (!li) return;
@@ -1377,6 +1637,7 @@ function mistakeItems() {
     if (!sv.ev.every(Boolean)) continue;
     let parsed; try { parsed = parsePgn(sv.pgn); } catch { continue; }
     const g = { ...parsed, my: sv.my, evals: sv.ev.map(expandEval) };
+    markBook(g);
     if (g.evals.length !== g.fens.length) continue;
     for (const k of derive(g).missed) {
       const e = g.evals[k]; if (!e.best) continue;
@@ -1816,7 +2077,7 @@ window.__appReady = true;
 
 // GitHub Pages разрешает браузеру держать страницу в кэше до 10 минут, а встроенные браузеры приложений — дольше.
 // Поэтому при открытии сверяемся со свежей копией и, если версия новее, перезагружаемся на неё (один раз на версию).
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' })
     .then(r => r.ok ? r.text() : '')
