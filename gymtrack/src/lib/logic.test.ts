@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deloadState, e1rm, exerciseHistory, nextWorkoutId, plates, prsForSet, records, recommend, weekStreak, workoutsThisWeek } from "./logic";
+import { deloadState, e1rm, exerciseHistory, nextTemplateId, nextWorkoutId, plates, prsForSet, records, recommend, weekStreak, workoutsThisWeek } from "./logic";
 import type { Session, WorkoutId } from "./types";
 
 const DAY = 86_400_000;
@@ -15,13 +15,21 @@ const T = { sets: 3, repMin: 6, repMax: 8, rir: "2" };
 
 describe("cycle", () => {
   it("starts at A and follows A→B→C→D→A regardless of dates", () => {
-    expect(nextWorkoutId([])).toBe("A");
-    expect(nextWorkoutId([sess("A", 1), sess("B", 2)])).toBe("C");
-    expect(nextWorkoutId([sess("D", 5), sess("C", 3)])).toBe("A");
+    const C4 = ["A", "B", "C", "D"];
+    expect(nextWorkoutId([], C4)).toBe("A");
+    expect(nextWorkoutId([sess("A", 1), sess("B", 2)], C4)).toBe("C");
+    expect(nextWorkoutId([sess("D", 5), sess("C", 3)], C4)).toBe("A");
+  });
+  it("supports a 3-day cycle and deleted days", () => {
+    const C3 = ["A", "B", "C"];
+    expect(nextWorkoutId([sess("C", 5)], C3)).toBe("A");
+    expect(nextWorkoutId([sess("D", 5)], C3)).toBe("A");
+    expect(nextWorkoutId([], [])).toBeUndefined();
+    expect(nextTemplateId(["A", "B", "D"])).toBe("C");
   });
   it("ignores active sessions", () => {
     const a = { ...sess("B", 10), status: "active" as const };
-    expect(nextWorkoutId([sess("A", 1), a])).toBe("B");
+    expect(nextWorkoutId([sess("A", 1), a], ["A", "B", "C", "D"])).toBe("B");
   });
 });
 

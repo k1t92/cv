@@ -39,7 +39,7 @@ export default function SessionDetail() {
           <label className="text-xs text-muted">Конец<input type="datetime-local" className={cx(inputCls, "mt-1")} defaultValue={toLocalInput(s.endedAt ?? s.startedAt)} onBlur={(e) => { const t = new Date(e.target.value).getTime(); if (t && t >= s.startedAt) m((x) => { x.endedAt = t; }); }} /></label>
           <label className="col-span-2 text-xs text-muted">Тип тренировки
             <select className={cx(inputCls, "mt-1")} value={s.workoutId} onChange={(e) => m((x) => { x.workoutId = e.target.value as Session["workoutId"]; })}>
-              {["A", "B", "C", "D"].map((w) => <option key={w}>{w}</option>)}
+              {[...new Set([...templates.map((t) => t.id), s.workoutId])].sort().map((w) => <option key={w} value={w}>{w} · {templates.find((t) => t.id === w)?.title ?? "удалена из плана"}</option>)}
             </select>
           </label>
         </Card>

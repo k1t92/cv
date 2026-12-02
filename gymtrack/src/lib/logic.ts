@@ -1,12 +1,19 @@
-import { CYCLE, type ExerciseLog, type Session, type SetLog, type Settings, type WorkoutId } from "./types";
+import { type ExerciseLog, type Session, type SetLog, type Settings, type WorkoutId } from "./types";
 
 const DAY = 86_400_000;
 
-// ───────── цикл A → B → C → D (без привязки к дням недели)
-export function nextWorkoutId(sessions: Session[]): WorkoutId {
+// ───────── цикл A → B → C… по порядку тренировок в плане (без привязки к дням недели)
+export function nextWorkoutId(sessions: Session[], cycle: WorkoutId[]): WorkoutId | undefined {
+  if (!cycle.length) return undefined;
   const last = lastDone(sessions);
-  if (!last) return "A";
-  return CYCLE[(CYCLE.indexOf(last.workoutId) + 1) % CYCLE.length];
+  const i = last ? cycle.indexOf(last.workoutId) : -1;
+  return cycle[(i + 1) % cycle.length]; // последняя тренировка удалена из плана → начинаем с первой
+}
+
+/** Следующая свободная буква для новой тренировки. */
+export function nextTemplateId(ids: string[]): string {
+  for (let c = 65; c <= 90; c++) if (!ids.includes(String.fromCharCode(c))) return String.fromCharCode(c);
+  return `W${ids.length + 1}`;
 }
 
 export function lastDone(sessions: Session[]): Session | undefined {

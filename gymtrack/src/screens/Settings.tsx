@@ -1,4 +1,6 @@
-import { Download, FileSpreadsheet, Share, ShieldCheck, Timer, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Share, ShieldCheck, Timer, Trash2, Upload, Users } from "lucide-react";
+import { ProfileSheet, useProfiles } from "@/components/ProfileSheet";
+import { currentProfile, deleteProfile, renameProfile, timerKey } from "@/lib/profiles";
 import { DEFAULT_SHORTCUT, runSystemTimer } from "@/lib/timer";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Field, NumInput, Page, SectionTitle, confirmAction, cx, inputCls, useToast } from "@/components/ui";
@@ -18,6 +20,9 @@ export default function SettingsScreen() {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string>("");
   const file = useRef<HTMLInputElement>(null);
+  const profile = currentProfile();
+  const profiles = useProfiles();
+  const [profilesOpen, setProfilesOpen] = useState(false);
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone);
 
   useEffect(() => {
@@ -27,7 +32,23 @@ export default function SettingsScreen() {
 
   return (
     <Page back title="Settings">
-      <SectionTitle>Профиль</SectionTitle>
+      <SectionTitle>Профили</SectionTitle>
+      <Card className="space-y-3">
+        <Field label="Название текущего профиля"><input className={inputCls} defaultValue={profile.name} onBlur={(e) => renameProfile(profile.id, e.target.value)} /></Field>
+        <Button className="w-full" onClick={() => setProfilesOpen(true)}><Users size={16} />Сменить или создать профиль</Button>
+        {profiles.filter((p) => p.id !== profile.id).map((p) => (
+          <div key={p.id} className="flex items-center gap-3 text-sm">
+            <span className="min-w-0 flex-1 truncate text-muted">{p.name}</span>
+            <Button size="sm" variant="danger" onClick={async () => {
+              if (!confirmAction(`Удалить профиль «${p.name}» вместе со всеми его тренировками, замерами и фото? Отменить нельзя.`)) return;
+              try { await deleteProfile(p.id); toast("Профиль удалён"); } catch (err) { toast((err as Error).message, "error"); }
+            }}><Trash2 size={14} />Удалить</Button>
+          </div>
+        ))}
+      </Card>
+      <ProfileSheet open={profilesOpen} onClose={() => setProfilesOpen(false)} />
+
+      <SectionTitle>Данные профиля</SectionTitle>
       <Card className="grid grid-cols-2 gap-3">
         <Field label="Имя"><input className={inputCls} defaultValue={s.name} onBlur={(e) => saveSettings({ name: e.target.value.trim() })} /></Field>
         <Field label="Рост, см"><NumInput value={s.heightCm} onChange={(v) => saveSettings({ heightCm: v ?? undefined })} /></Field>
@@ -97,7 +118,7 @@ export default function SettingsScreen() {
           {usage && <Badge>{usage}</Badge>}
         </div>
         {!persisted && <Button size="sm" onClick={async () => setPersisted(await requestPersistence())}>Запросить постоянное хранилище</Button>}
-        <p className="text-sm text-muted">Данные хранятся только на этом устройстве. Последняя копия: <b className="text-ink">{lastBackup ? daysAgo(lastBackup) : "не делалась"}</b>.</p>
+        <p className="text-sm text-muted">Копия и восстановление — для текущего профиля «{profile.name}». Данные хранятся только на этом устройстве. Последняя копия: <b className="text-ink">{lastBackup ? daysAgo(lastBackup) : "не делалась"}</b>.</p>
         <Button variant="primary" className="w-full" onClick={() => downloadBackup(true).catch((e) => toast(String(e), "error"))}><Share size={16} />Резервная копия (с фото)</Button>
         <Button className="w-full" onClick={() => downloadBackup(false).catch((e) => toast(String(e), "error"))}><Download size={16} />Копия без фото (меньше)</Button>
         <Button className="w-full" onClick={() => {
@@ -115,9 +136,9 @@ export default function SettingsScreen() {
           try {
             const data = JSON.parse(await f.text());
             if (!validateBackup(data)) throw new Error("Это не файл резервной копии GymTrack");
-            if (!confirmAction(`Заменить все текущие данные копией от ${data.exportedAt.slice(0, 10)} (${data.sessions.length} тренировок)?`)) return;
+            if (!confirmAction(`Заменить данные профиля «${profile.name}» копией${data.profileName ? ` профиля «${data.profileName}»` : ""} от ${data.exportedAt.slice(0, 10)} (${data.sessions.length} тренировок)?`)) return;
             await restoreBackup(data);
-            await seed();
+            await seed(undefined, profile.preset);
             toast("Данные восстановлены");
           } catch (err) {
             toast((err as Error).message, "error");
@@ -141,12 +162,12 @@ export default function SettingsScreen() {
 
       <SectionTitle>Опасная зона</SectionTitle>
       <Button variant="danger" className="w-full" onClick={async () => {
-        if (!confirmAction("Удалить ВСЕ тренировки, замеры, фото и вернуть программу к исходной? Сначала сделай резервную копию.")) return;
+        if (!confirmAction(`Удалить ВСЕ тренировки, замеры и фото профиля «${profile.name}» и вернуть его программу к исходной? Другие профили не пострадают. Сначала сделай резервную копию.`)) return;
         if (!confirmAction("Точно? Отменить нельзя.")) return;
         await db.delete();
-        localStorage.removeItem("gymtrack.timer");
+        localStorage.removeItem(timerKey(profile));
         location.reload();
-      }}>Сбросить все данные</Button>
+      }}>Сбросить данные этого профиля</Button>
       <p className="mt-6 text-center text-xs text-dim">GymTrack · данные локально в IndexedDB</p>
     </Page>
   );

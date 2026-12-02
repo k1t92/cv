@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { Card, Empty, Page, Segmented, cx } from "@/components/ui";
 import { useSessions, useTemplates } from "@/lib/hooks";
 import { doneSessions, durationMin, fmtDuration, fmtNum, fmtTime, sessionSetCount, sessionVolume } from "@/lib/logic";
-import { CYCLE, type WorkoutId } from "@/lib/types";
+import type { WorkoutId } from "@/lib/types";
 
 export default function History() {
   const nav = useNavigate();
@@ -20,7 +20,7 @@ export default function History() {
   }
   return (
     <Page back title="Training History" subtitle={`${list.length} тренировок`}>
-      <Segmented value={f} onChange={setF} options={[{ value: "all", label: "Все" }, ...CYCLE.map((c) => ({ value: c, label: c }))]} />
+      <Segmented value={f} onChange={setF} options={[{ value: "all", label: "Все" }, ...[...new Set([...templates.map((t) => t.id), ...doneSessions(sessions).map((s) => s.workoutId)])].sort().map((c) => ({ value: c, label: c }))]} />
       {list.length === 0 && <div className="mt-4"><Empty title="Пока пусто" text="Сохранённые тренировки появятся здесь." /></div>}
       {[...groups.entries()].map(([month, items]) => (
         <div key={month}>

@@ -19,6 +19,8 @@ MAP = {
     "lying-leg-curl": "Lying_Leg_Curls", "reverse-lunge": "Dumbbell_Rear_Lunge", "hip-thrust": "Barbell_Hip_Thrust",
     "back-extension": "Hyperextensions_Back_Extensions", "standing-calf-raise": "Standing_Calf_Raises",
     "seated-calf-raise": "Seated_Calf_Raise",
+    "db-curl": "Dumbbell_Bicep_Curl", "barbell-curl": "Barbell_Curl", "db-overhead-ext": "Seated_Triceps_Press",
+    "db-shrug": "Dumbbell_Shrug", "hip-adduction": "Thigh_Adductor",
 }
 
 out = os.path.join(os.path.dirname(__file__), "..", "public", "exercises")

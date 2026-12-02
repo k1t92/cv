@@ -35,8 +35,8 @@ export interface Exercise {
   updatedAt?: number;
 }
 
-export type WorkoutId = "A" | "B" | "C" | "D";
-export const CYCLE: WorkoutId[] = ["A", "B", "C", "D"];
+/** Буква тренировки (A, B, C…). Порядок цикла = порядок тренировок в плане профиля. */
+export type WorkoutId = string;
 
 export interface PlanItem {
   id: string;
@@ -50,6 +50,8 @@ export interface PlanItem {
   note?: string;
   /** Подходы на каждую сторону (одностороннее упражнение). */
   perSide?: boolean;
+  /** Стартовый вес из программы — подставляется, пока по упражнению нет истории. */
+  startWeight?: number;
 }
 
 export interface WorkoutTemplate {
@@ -129,6 +131,8 @@ export interface Settings {
   lastDeload?: string;   // YYYY-MM-DD
   deloadSnoozeUntil?: string;
   programConfirmed?: boolean;
+  /** Что проверить в программе (показывается в PLAN, пока программа не подтверждена). */
+  programNote?: string;
   /** Дублировать отдых в системный таймер iPhone через «Команды» (Dynamic Island, звук при блокировке). */
   systemTimer?: boolean;
   shortcutName?: string;

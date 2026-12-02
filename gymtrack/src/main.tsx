@@ -4,7 +4,9 @@ import { HashRouter, Route, Routes } from "react-router";
 import "./styles.css";
 import { AppShell } from "@/components/AppShell";
 import { ToastProvider } from "@/components/ui";
-import { requestPersistence, seed } from "@/lib/db";
+import { openDb, requestPersistence, seed } from "@/lib/db";
+import { initProfiles, timerKey } from "@/lib/profiles";
+import { initTimer } from "@/lib/timer";
 import Home from "@/screens/Home";
 import Plan from "@/screens/Plan";
 import PlanEdit from "@/screens/PlanEdit";
@@ -21,8 +23,12 @@ const DevGallery = import.meta.env.DEV ? lazy(() => import("@/screens/DevGallery
 
 const root = createRoot(document.getElementById("root")!);
 
-seed()
-  .catch((e) => console.error("seed failed", e))
+initProfiles()
+  .then(async (p) => {
+    initTimer(timerKey(p));
+    await seed(openDb(p.dbName), p.preset);
+  })
+  .catch((e) => console.error("init failed", e))
   .finally(() => {
     void requestPersistence();
     root.render(

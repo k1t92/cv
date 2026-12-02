@@ -13,7 +13,7 @@ const it = (
   alternatives: string[] = [], extra: Partial<PlanItem> = {},
 ): PlanItem => ({ id: `p${++n}`, exerciseId, sets, repMin, repMax, rir, restSec, alternatives, ...extra });
 
-export const DEFAULT_PROGRAM: Omit<WorkoutTemplate, "updatedAt">[] = [
+const UPPER_LOWER_4: Omit<WorkoutTemplate, "updatedAt">[] = [
   {
     id: "A", title: "Upper Body", focus: "Chest focus",
     items: [
@@ -60,3 +60,70 @@ export const DEFAULT_PROGRAM: Omit<WorkoutTemplate, "updatedAt">[] = [
     ],
   },
 ];
+
+/**
+ * Фулбоди на 3 дня — программа второго профиля, перенесена как есть (упражнения, подходы,
+ * повторения, стартовые веса). В исходнике не было RIR и отдыха: стоят значения по умолчанию
+ * (база — RIR 2 и 2 мин, изоляция — RIR 1 и 60–90 с).
+ */
+const sw = (startWeight: number): Partial<PlanItem> => ({ startWeight });
+const FULL_BODY_3: Omit<WorkoutTemplate, "updatedAt">[] = [
+  {
+    id: "A", title: "День 1", focus: "Full Body",
+    items: [
+      it("leg-press", 3, 10, 10, "2", 120, [], sw(60)),
+      it("leg-extension", 2, 12, 12, "1", 90, [], sw(40)),
+      it("bench-press", 3, 10, 10, "2", 120, ["smith-bench"], sw(40)),
+      it("seated-cable-row", 3, 12, 12, "2", 90, ["machine-row"], sw(35)),
+      it("lat-pulldown", 2, 12, 12, "2", 90, [], sw(30)),
+      it("db-lateral-raise", 2, 15, 15, "1", 60, ["machine-lateral-raise"], sw(6)),
+      it("db-curl", 2, 12, 12, "1", 60, ["db-hammer-curl"], sw(12)),
+    ],
+  },
+  {
+    id: "B", title: "День 2", focus: "Full Body",
+    items: [
+      it("back-squat", 3, 12, 12, "2", 120, ["smith-squat"], sw(40)),
+      it("seated-leg-curl", 3, 12, 12, "1", 90, ["lying-leg-curl"], { startWeight: 30, note: "Вес подбери по себе, ориентир ~30 кг" }),
+      it("hip-adduction", 2, 12, 12, "1", 60, [], sw(30)),
+      it("incline-db-press", 3, 12, 12, "2", 120, ["machine-chest-press"], sw(12)),
+      it("triceps-pushdown", 3, 12, 12, "1", 60, [], { startWeight: 25, note: "25–30 кг" }),
+      it("db-overhead-ext", 2, 10, 10, "1", 60, ["overhead-ext"], sw(12)),
+      it("db-row", 3, 8, 12, "2", 90, ["machine-row"], { startWeight: 12, perSide: true }),
+    ],
+  },
+  {
+    id: "C", title: "День 3", focus: "Full Body",
+    items: [
+      it("db-shoulder-press", 3, 12, 12, "2", 120, [], sw(10)),
+      it("machine-chest-press", 3, 12, 12, "2", 90, ["incline-db-press"], sw(30)),
+      it("seated-cable-row", 3, 12, 12, "2", 90, ["machine-row"], sw(35)),
+      it("db-shrug", 2, 15, 15, "1", 60, [], sw(15)),
+      it("seated-leg-curl", 2, 15, 15, "1", 60, ["lying-leg-curl"], sw(40)),
+      it("db-lateral-raise", 2, 15, 15, "1", 60, ["machine-lateral-raise"], sw(6)),
+      it("barbell-curl", 2, 12, 12, "1", 60, ["ez-curl"], sw(30)),
+    ],
+  },
+];
+
+export type PresetId = "ul4" | "fb3" | "empty";
+
+export const PRESETS: Record<PresetId, { label: string; hint: string; note?: string; program: Omit<WorkoutTemplate, "updatedAt">[] }> = {
+  ul4: {
+    label: "Upper / Lower · 4 дня", hint: "A — верх, B — низ, C — верх, D — низ",
+    note: "Таблицы подходов, повторений, RIR и отдыха не были переданы — здесь черновик. Упражнения с альтернативами из задания на месте; остальное проверь и поправь (✎), затем подтверди.",
+    program: UPPER_LOWER_4,
+  },
+  fb3: {
+    label: "Full Body · 3 дня", hint: "День 1 → День 2 → День 3, всё тело каждый раз",
+    note: "Упражнения, подходы, повторения и стартовые веса перенесены из твоего плана. RIR и отдых в нём не были указаны — стоят значения по умолчанию (база RIR 2 / 2 мин, изоляция RIR 1 / 60–90 с). Поправь при необходимости и подтверди.",
+    program: FULL_BODY_3,
+  },
+  empty: {
+    label: "Пустой план", hint: "Одна тренировка A — добавишь упражнения сам",
+    program: [{ id: "A", title: "Тренировка A", focus: "", items: [] }],
+  },
+};
+
+/** План первого профиля (совместимость со старым кодом). */
+export const DEFAULT_PROGRAM = UPPER_LOWER_4;

@@ -1,10 +1,12 @@
 import { db, setMeta, type GymDB } from "./db";
+import { currentProfile } from "./profiles";
 import type { BodyEntry, Exercise, Session, Settings, WorkoutTemplate } from "./types";
 
 export interface Backup {
   app: "gymtrack";
   version: 1;
   exportedAt: string;
+  profileName?: string;
   exercises: Exercise[];
   templates: WorkoutTemplate[];
   sessions: Session[];
@@ -61,7 +63,10 @@ export async function restoreBackup(b: Backup, d: GymDB = db): Promise<void> {
 
 export async function downloadBackup(withPhotos: boolean): Promise<void> {
   const b = await makeBackup(db, withPhotos);
-  const name = `gymtrack-${b.exportedAt.slice(0, 10)}.json`;
+  const prof = currentProfile();
+  b.profileName = prof.name;
+  const slug = prof.id === "main" ? "" : `-${prof.name.replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 24)}`;
+  const name = `gymtrack${slug}-${b.exportedAt.slice(0, 10)}.json`;
   const file = new File([JSON.stringify(b)], name, { type: "application/json" });
   // На iPhone — системное меню «Поделиться» (Сохранить в Файлы / iCloud), иначе обычная загрузка.
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
