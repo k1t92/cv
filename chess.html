@@ -630,20 +630,28 @@ function classify(g, k, a, b, mv, prev) {
   else if (drop >= 0.20) res.cls = 'blunder';
   else if (drop >= 0.10) res.cls = 'mistake';
   else if (drop >= 0.05) res.cls = 'inacc';
-  else if (isBest || drop < 0.005) {
+  else {
     const chA = new Chess(g.fens[k + 1]);
     const piece = chA.get(mv.to);
-    // жертва: фигура (не пешка) встала под бой и отдаётся дешевле, чем стоит, а позиция после хода не хуже
-    const sac = piece && !'pk'.includes(piece.type) && isHangingSq(chA, mv.to) && (VAL[mv.captured] || 0) < VAL[piece.type];
+    // жертва: соперник выигрывает материал, взяв сходившую фигуру (полный расчёт разменов на поле),
+    // и это больше, чем она сама только что взяла
+    const sac = piece && !'pk'.includes(piece.type) && see(chA, mv.to) > (VAL[mv.captured] || 0);
     const prevMv = g.moves[k - 1];
     const recapture = mv.captured && prevMv && prevMv.captured && prevMv.to === mv.to;
+    const freeTake = mv.captured && isHangingSq(chB, mv.to); // забрать висящую фигуру — не «отличный ход»
     const matesAfter = b.mate && s * b.mate > 0;
     if (chA.isCheckmate()) res.cls = 'best';
-    else if (sac && !recapture && wa >= 0.45 && (wb < 0.95 || matesAfter)) res.cls = 'brilliant';
-    else if (a.alt && !mv.captured && wb - winChance(s * a.alt.v) >= 0.15 && wa >= 0.3) res.cls = 'great';
-    else res.cls = 'best';
+    else if ((isBest || drop < 0.02) && sac && !recapture && wa >= 0.45 && (wb < 0.95 || matesAfter)) res.cls = 'brilliant';
+    else if (isBest && a.alt && !recapture && !freeTake && wb - winChance(s * a.alt.v) >= 0.15 && wa >= 0.3) res.cls = 'great';
+    else if (isBest) res.cls = 'best';
+    else if (wb >= 0.95 && wa >= 0.95) {
+      // в выигранной позиции шансы упираются в 100% — смотрим на реальную потерю: мат стал дальше, перевес меньше
+      const am = a.mate && s * a.mate > 0 ? s * a.mate : null, bm = b.mate && s * b.mate > 0 ? s * b.mate : null;
+      const slower = am && bm ? bm - (am - 1) : am ? 99 : 0;
+      res.cls = am ? (slower <= 2 ? 'excellent' : 'good') : (before - after < 1.5 ? 'excellent' : 'good');
+    }
+    else res.cls = drop < 0.02 ? 'excellent' : 'good';
   }
-  else res.cls = drop < 0.02 ? 'excellent' : 'good';
   return res;
 }
 // точность по формуле Lichess: 103.17·e^(−0.0435·падение%) − 3.17
@@ -685,6 +693,18 @@ function isHangingSq(ch, sq) {
   const att = ch.attackers(sq, p.color === 'w' ? 'b' : 'w'); if (!att.length) return false;
   if (!ch.attackers(sq, p.color).length) return true;
   return Math.min(...att.map(a => VAL[ch.get(a).type])) < VAL[p.type];
+}
+// размен на поле sq по очереди самыми дешёвыми фигурами: сколько выигрывает тот, кто начинает брать
+function see(ch, sq) {
+  const p = ch.get(sq); if (!p) return 0;
+  const vals = c => ch.attackers(sq, c).map(x => VAL[ch.get(x).type]).sort((x, y) => x - y);
+  const lists = [vals(p.color === 'w' ? 'b' : 'w'), vals(p.color)];
+  if (!lists[0].length) return 0;
+  const gain = [VAL[p.type]];
+  let onSquare = lists[0].shift();
+  for (let d = 1; lists[d % 2].length; d++) { gain[d] = onSquare - gain[d - 1]; onSquare = lists[d % 2].shift(); }
+  for (let d = gain.length - 1; d > 0; d--) gain[d - 1] = -Math.max(-gain[d - 1], gain[d]);
+  return gain[0];
 }
 function piecesOf(ch, color) {
   const out = [];
@@ -2077,7 +2097,7 @@ window.__appReady = true;
 
 // GitHub Pages разрешает браузеру держать страницу в кэше до 10 минут, а встроенные браузеры приложений — дольше.
 // Поэтому при открытии сверяемся со свежей копией и, если версия новее, перезагружаемся на неё (один раз на версию).
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' })
     .then(r => r.ok ? r.text() : '')
