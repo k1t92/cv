@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { Button, Card, Field, NumInput, Page, confirmAction, inputCls, useToast } from "@/components/ui";
 import { db, uid } from "@/lib/db";
@@ -11,6 +11,7 @@ const REST_PRESETS = [60, 90, 120, 150, 180];
 
 export default function PlanEdit() {
   const { id } = useParams();
+  const nav = useNavigate();
   const toast = useToast();
   const t = useTemplates().find((x) => x.id === id);
   const ex = useExerciseMap();
@@ -27,7 +28,7 @@ export default function PlanEdit() {
   const move = (idx: number, d: -1 | 1) => save((c) => { const j = idx + d; if (j < 0 || j >= c.items.length) return; [c.items[idx], c.items[j]] = [c.items[j], c.items[idx]]; });
 
   return (
-    <Page back="/plan" title={`Workout ${t.id}`} subtitle="Изменения сохраняются сразу">
+    <Page back="/plan" title={`Тренировка ${t.id}`} subtitle="Изменения сохраняются сразу">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Название"><input className={inputCls} defaultValue={t.title} onBlur={(e) => save((c) => { c.title = e.target.value.trim() || c.title; })} /></Field>
         <Field label="Фокус"><input className={inputCls} defaultValue={t.focus} onBlur={(e) => save((c) => { c.focus = e.target.value.trim(); })} /></Field>
@@ -74,11 +75,19 @@ export default function PlanEdit() {
                 <button onClick={() => setPicker({ mode: "alt", itemId: it.id })} className="rounded-full bg-lime/10 px-3 py-1 text-xs font-semibold text-lime">+ альтернатива</button>
               </div>
             </div>
-            <Field label="Заметка"><input className={inputCls} defaultValue={it.note ?? ""} placeholder="Например: пауза 1 с внизу" onBlur={(e) => upd(it.id, { note: e.target.value.trim() || undefined })} /></Field>
+            <div className="grid grid-cols-[1fr_2fr] gap-2">
+              <Field label="Старт. вес, кг"><NumInput value={it.startWeight ?? null} placeholder="—" onChange={(v) => upd(it.id, { startWeight: v ?? undefined })} /></Field>
+              <Field label="Заметка"><input className={inputCls} defaultValue={it.note ?? ""} placeholder="Например: пауза 1 с внизу" onBlur={(e) => upd(it.id, { note: e.target.value.trim() || undefined })} /></Field>
+            </div>
           </Card>
         ))}
       </div>
       <Button className="mt-4 w-full" onClick={() => setPicker({ mode: "add" })}><Plus size={18} />Добавить упражнение</Button>
+      <Button variant="danger" className="mt-3 w-full" onClick={async () => {
+        if (!confirmAction(`Удалить тренировку ${t.id} из плана? История прошлых тренировок сохранится.`)) return;
+        await db.templates.delete(t.id);
+        nav("/plan", { replace: true });
+      }}><Trash2 size={16} />Удалить тренировку {t.id} из цикла</Button>
 
       <ExercisePicker
         open={!!picker}

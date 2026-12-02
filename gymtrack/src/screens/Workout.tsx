@@ -13,7 +13,7 @@ import { useActiveSession, useExerciseMap, useNow, useSessions, useSettings, use
 import { exerciseHistory, fmtDate, fmtKg, inCalibration, nextWorkoutId, prsForSet, recommend, records, type ExerciseEntry, type Recommendation } from "@/lib/logic";
 import { blankSet, finishSession, logFromPlan, mutate, startSession } from "@/lib/session";
 import { runSystemTimer, startTimer, stopTimer, unlockAudio } from "@/lib/timer";
-import { CYCLE, type ExerciseLog, type Session, type SessionNotes } from "@/lib/types";
+import { type ExerciseLog, type Session, type SessionNotes } from "@/lib/types";
 import { fmtRest } from "./Plan";
 
 export default function Workout() {
@@ -26,13 +26,12 @@ function StartPicker() {
   const nav = useNavigate();
   const templates = useTemplates();
   const sessions = useSessions() ?? [];
-  const next = nextWorkoutId(sessions);
+  const next = nextWorkoutId(sessions, templates.map((t) => t.id));
   return (
     <Page title="Workout" subtitle="Выбери тренировку — по циклу следующая подсвечена">
       <div className="space-y-3">
-        {CYCLE.map((id) => {
-          const t = templates.find((x) => x.id === id);
-          if (!t) return null;
+        {templates.map((t) => {
+          const id = t.id;
           const isNext = id === next;
           return (
             <Card key={id} onClick={async () => { await startSession(id, t); nav("/workout"); }} className={cx("flex items-center gap-4", isNext && "ring-lime/50")}>
@@ -176,7 +175,7 @@ function Live({ s }: { s: Session }) {
         {rec && (
           <div className={cx("mt-3 rounded-2xl p-3 ring-1", rec.kind === "increase" ? "bg-lime/10 ring-lime/40" : rec.kind === "recovery" ? "bg-warn/10 ring-warn/30" : "bg-surface ring-white/[0.04]")}>
             <div className="flex items-center gap-2 text-sm font-bold"><TrendingUp size={16} className={rec.kind === "increase" ? "text-lime" : rec.kind === "recovery" ? "text-warn" : "text-muted"} />{rec.title}</div>
-            <p className="mt-1 text-sm text-muted">{rec.detail}</p>
+            <p className="mt-1 text-sm text-muted">{!prev && planItem?.startWeight != null ? `Стартовый вес из программы — ${fmtKg(planItem.startWeight)}, уже подставлен. Первые недели держи RIR 3: если было легко — добавь вес в следующий раз.` : rec.detail}</p>
             {rec.kind === "increase" && <Button size="sm" variant="primary" className="mt-2" onClick={() => applyIncrease(rec)}>Применить {fmtKg(rec.suggestedWeight)}</Button>}
           </div>
         )}

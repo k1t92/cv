@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { EXERCISES } from "@/data/exercises";
-import { DEFAULT_PROGRAM } from "@/data/program";
+import { PRESETS, type PresetId } from "@/data/program";
 import type { BodyEntry, Exercise, Photo, Session, Settings, WorkoutTemplate } from "./types";
 
 /**
@@ -30,7 +30,15 @@ export class GymDB extends Dexie {
   }
 }
 
-export const db = new GymDB();
+/**
+ * База текущего профиля. Каждый профиль — отдельная IndexedDB (см. lib/profiles.ts);
+ * `db` назначается в main.tsx до первого рендера, переключение профиля перезагружает страницу.
+ */
+export let db: GymDB = undefined as unknown as GymDB;
+export function openDb(name: string): GymDB {
+  db = new GymDB(name);
+  return db;
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   id: "settings",
@@ -48,15 +56,16 @@ export function uid(): string {
 }
 
 /** Первый запуск: заполняем библиотеку и план; при обновлении приложения добавляем новые встроенные упражнения. */
-export async function seed(d: GymDB = db): Promise<void> {
+export async function seed(d: GymDB = db, preset: PresetId = "ul4"): Promise<void> {
+  const p = PRESETS[preset] ?? PRESETS.ul4;
   await d.transaction("rw", [d.exercises, d.templates, d.settings], async () => {
     const existing = new Set((await d.exercises.toCollection().primaryKeys()) as string[]);
     const missing = EXERCISES.filter((e) => !existing.has(e.id));
     if (missing.length) await d.exercises.bulkAdd(missing.map((e) => ({ ...e, updatedAt: 0 })));
     if ((await d.templates.count()) === 0) {
-      await d.templates.bulkAdd(DEFAULT_PROGRAM.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, id: uid() })), updatedAt: 0 })));
+      await d.templates.bulkAdd(p.program.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, id: uid() })), updatedAt: 0 })));
     }
-    if (!(await d.settings.get("settings"))) await d.settings.add({ ...DEFAULT_SETTINGS });
+    if (!(await d.settings.get("settings"))) await d.settings.add({ ...DEFAULT_SETTINGS, programNote: p.note ?? "", programConfirmed: !p.note });
   });
 }
 

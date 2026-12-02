@@ -4,13 +4,20 @@ import type { TimerState } from "./types";
  * Таймер отдыха живёт вне React и вне экрана: хранит время окончания (а не «сколько осталось»),
  * поэтому продолжает идти при переходах между экранами, перезагрузке и сворачивании приложения.
  */
-const KEY = "gymtrack.timer";
+let KEY = "gymtrack.timer";
 type Listener = () => void;
 const listeners = new Set<Listener>();
-let state: TimerState | null = load();
+let state: TimerState | null = null;
 let tick: ReturnType<typeof setInterval> | null = null;
-// Таймер, закончившийся пока приложение было закрыто, при открытии не «звенит» повторно.
-let fired = !!state && state.endsAt != null && state.endsAt < Date.now() - 3000;
+let fired = false;
+
+/** У каждого профиля свой таймер. Вызывается при запуске, до первого рендера. */
+export function initTimer(key: string) {
+  KEY = key;
+  state = load();
+  // Таймер, закончившийся пока приложение было закрыто, при открытии не «звенит» повторно.
+  fired = !!state && state.endsAt != null && state.endsAt < Date.now() - 3000;
+}
 
 function load(): TimerState | null {
   try {

@@ -21,7 +21,7 @@ describe("session persistence", () => {
     const done = (await d.sessions.get(s.id))!;
     expect(done.status).toBe("done");
     expect(done.exercises).toHaveLength(1); // пустые упражнения убраны
-    expect(nextWorkoutId(await d.sessions.toArray())).toBe("B");
+    expect(nextWorkoutId(await d.sessions.toArray(), ["A", "B", "C", "D"])).toBe("B");
 
     const s2 = await startSession("A", tA, d);
     expect(s2.exercises[0].sets[0].weight).toBe(60);

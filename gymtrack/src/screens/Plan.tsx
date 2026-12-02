@@ -1,9 +1,10 @@
-import { AlertTriangle, ArrowRightLeft, Check, Pencil, Play } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Check, Pencil, Play, Plus } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Badge, Button, Card, Page, useToast } from "@/components/ui";
-import { saveSettings } from "@/lib/db";
+import { db, saveSettings } from "@/lib/db";
+import { PRESETS } from "@/data/program";
 import { useActiveSession, useExerciseMap, useSessions, useSettings, useTemplates } from "@/lib/hooks";
-import { nextWorkoutId } from "@/lib/logic";
+import { nextTemplateId, nextWorkoutId } from "@/lib/logic";
 import { startSession } from "@/lib/session";
 
 export function fmtRest(sec: number) {
@@ -18,10 +19,10 @@ export default function Plan() {
   const settings = useSettings();
   const sessions = useSessions() ?? [];
   const active = useActiveSession();
-  const next = nextWorkoutId(sessions);
+  const next = nextWorkoutId(sessions, templates.map((t) => t.id));
 
   return (
-    <Page title="Workout Plan" subtitle="Цикл A → B → C → D без привязки к дням недели">
+    <Page title="Workout Plan" subtitle={`Цикл ${templates.map((t) => t.id).join(" → ") || "—"} без привязки к дням недели`}>
       {!settings.programConfirmed && (
         <Card className="mb-4 ring-warn/30">
           <div className="flex gap-3">
@@ -29,7 +30,7 @@ export default function Plan() {
             <div>
               <div className="font-semibold">Сверь программу</div>
               <p className="mt-1 text-sm text-muted">
-                Таблицы подходов, повторений, RIR и отдыха не были переданы — здесь черновик. Упражнения с альтернативами из задания на месте; остальное проверь и поправь (✎), затем подтверди.
+                {settings.programNote ?? PRESETS.ul4.note}
               </p>
               <Button size="sm" variant="primary" className="mt-3" onClick={async () => { await saveSettings({ programConfirmed: true }); toast("Программа подтверждена"); }}><Check size={16} />Программа сверена</Button>
             </div>
@@ -59,6 +60,7 @@ export default function Plan() {
                         <span><b className="text-ink">{it.sets}</b> × {it.repMin === it.repMax ? it.repMin : `${it.repMin}–${it.repMax}`}{it.perSide ? " / сторону" : ""}</span>
                         <span>RIR <b className="text-ink">{it.rir}</b></span>
                         <span>отдых <b className="text-ink">{fmtRest(it.restSec)}</b></span>
+                        {it.startWeight != null && <span>старт <b className="text-ink">{it.startWeight} кг</b></span>}
                       </div>
                       {it.alternatives.length > 0 && (
                         <div className="mt-1 flex items-center gap-1 text-xs text-dim"><ArrowRightLeft size={12} />{it.alternatives.map((a) => ex.get(a)?.name ?? a).join(" / ")}</div>
@@ -77,6 +79,11 @@ export default function Plan() {
           </Card>
         ))}
       </div>
+      <Button className="mt-4 w-full" onClick={async () => {
+        const id = nextTemplateId(templates.map((t) => t.id));
+        await db.templates.add({ id, title: `Тренировка ${id}`, focus: "", items: [], updatedAt: Date.now() });
+        nav(`/plan/${id}`);
+      }}><Plus size={16} />Добавить тренировку в цикл</Button>
     </Page>
   );
 }

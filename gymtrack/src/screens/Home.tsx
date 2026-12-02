@@ -1,11 +1,13 @@
 import { AlertTriangle, ChevronRight, Flame, History as HistoryIcon, Play, Settings as Gear, Scale, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ProfileBadge, ProfileSheet } from "@/components/ProfileSheet";
 import { Badge, Button, Card, IconButton, Page, SectionTitle, Stat, useToast, cx } from "@/components/ui";
 import { useActiveSession, useMeta, useSessions, useSettings, useTemplates } from "@/lib/hooks";
 import { deloadState, doneSessions, durationMin, fmtDate, fmtDuration, fmtNum, isoDate, lastDone, nextWorkoutId, sessionSetCount, sessionVolume, weekStreak, workoutsThisWeek, daysAgo, plural } from "@/lib/logic";
 import { saveSettings } from "@/lib/db";
 import { startSession } from "@/lib/session";
-import { CYCLE, type WorkoutId } from "@/lib/types";
+import type { WorkoutId } from "@/lib/types";
 
 function greeting(h: number) {
   if (h < 5) return "Доброй ночи";
@@ -22,11 +24,13 @@ export default function Home() {
   const templates = useTemplates();
   const settings = useSettings();
   const lastBackup = useMeta<number>("lastBackup");
+  const [profilesOpen, setProfilesOpen] = useState(false);
   if (!sessions) return null;
 
   const done = doneSessions(sessions);
   const last = lastDone(sessions);
-  const next = nextWorkoutId(sessions);
+  const cycle = templates.map((t) => t.id);
+  const next = nextWorkoutId(sessions, cycle);
   const nextT = templates.find((t) => t.id === next);
   const week = workoutsThisWeek(sessions);
   const streak = weekStreak(sessions);
@@ -45,12 +49,13 @@ export default function Home() {
 
   return (
     <Page>
-      <header className="flex items-start justify-between pt-3">
-        <div>
-          <p className="text-sm font-medium capitalize text-muted">{now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1 className="mt-0.5 text-[30px] font-bold leading-tight tracking-tight">{greeting(now.getHours())}{settings.name ? `, ${settings.name}` : ""}</h1>
+      <header className="pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <ProfileBadge onClick={() => setProfilesOpen(true)} />
+          <IconButton aria-label="Настройки" onClick={() => nav("/settings")}><Gear size={18} /></IconButton>
         </div>
-        <IconButton aria-label="Настройки" onClick={() => nav("/settings")}><Gear size={18} /></IconButton>
+        <p className="mt-3 text-sm font-medium capitalize text-muted">{now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
+        <h1 className="mt-0.5 text-[30px] font-bold leading-tight tracking-tight">{greeting(now.getHours())}{settings.name ? `, ${settings.name}` : ""}</h1>
       </header>
 
       {/* главный блок: следующая тренировка */}
@@ -69,18 +74,18 @@ export default function Home() {
               {last && <span className="text-xs text-muted">после {last.workoutId}</span>}
             </div>
             <div className="mt-3 flex items-center gap-4">
-              <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-lime text-3xl font-black text-black">{next}</div>
+              <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-lime text-3xl font-black text-black">{next ?? "—"}</div>
               <div className="min-w-0">
                 <h2 className="truncate text-2xl font-bold">{nextT?.title}</h2>
                 <p className="truncate text-sm text-muted">{nextT?.focus} · {nextT?.items.length ?? 0} упражнений</p>
               </div>
             </div>
-            <Button variant="primary" size="lg" className="mt-5 w-full" onClick={() => start(next)}><Play size={18} fill="currentColor" /> START WORKOUT</Button>
+            <Button variant="primary" size="lg" className="mt-5 w-full" disabled={!next} onClick={() => next && start(next)}><Play size={18} fill="currentColor" /> START WORKOUT</Button>
           </>
         )}
         {/* цикл */}
-        <div className="mt-5 grid grid-cols-4 gap-2">
-          {CYCLE.map((id) => {
+        <div className="mt-5 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(cycle.length, 1), 4)}, minmax(0, 1fr))` }}>
+          {cycle.map((id) => {
             const t = templates.find((x) => x.id === id);
             const isLast = last?.workoutId === id, isNext = !active && next === id, isActive = active?.workoutId === id;
             return (
@@ -149,6 +154,7 @@ export default function Home() {
           <div className="flex items-center gap-3"><ShieldCheck className="text-info" size={20} /><div className="flex-1 text-sm"><b>Сделай резервную копию.</b> <span className="text-muted">Данные хранятся только на этом телефоне.</span></div><ChevronRight size={18} className="text-dim" /></div>
         </Card>
       )}
+      <ProfileSheet open={profilesOpen} onClose={() => setProfilesOpen(false)} />
     </Page>
   );
 }

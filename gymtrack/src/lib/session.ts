@@ -8,7 +8,7 @@ export function blankSet(weight: number | null = null): SetLog {
 
 export function logFromPlan(item: PlanItem, sessions: Session[], exerciseId = item.exerciseId): ExerciseLog {
   const last = exerciseHistory(sessions, exerciseId)[0];
-  const sets: SetLog[] = Array.from({ length: item.sets }, (_, i) => blankSet(last ? (last.sets[i]?.weight ?? last.topWeight) : null));
+  const sets: SetLog[] = Array.from({ length: item.sets }, (_, i) => blankSet(last ? (last.sets[i]?.weight ?? last.topWeight) : (item.startWeight ?? null)));
   return {
     id: uid(), exerciseId, planItemId: item.id,
     target: { sets: item.sets, repMin: item.repMin, repMax: item.repMax, rir: item.rir, restSec: item.restSec },
