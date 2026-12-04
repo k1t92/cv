@@ -10,6 +10,7 @@ export const PHOTO_IDS = new Set([
   "smith-squat", "leg-press", "rdl", "leg-extension", "seated-leg-curl", "lying-leg-curl", "reverse-lunge",
   "hip-thrust", "back-extension", "standing-calf-raise", "seated-calf-raise",
   "db-curl", "barbell-curl", "db-overhead-ext", "db-shrug", "hip-adduction",
+  "goblet-squat", "db-rdl", "hip-abduction", "cable-kickback", "machine-crunch",
 ]);
 
 export const photoUrl = (id: string, frame: 0 | 1) => `exercises/${id}-${frame}.jpg`;
