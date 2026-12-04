@@ -233,7 +233,12 @@
     });
     var items = entries.map(function (e) {
       var it = parseItem(e.raw); it.id = e.id; it.instruction = e.instruction; it.topic = e.topic;
-      if (it.type === "choice") it.shown = shuffle(it.options);
+      if (it.type === "choice") {
+        // Litery (A–F) — alfabetycznie; TAK/NIE/BI i Prawda/Fałsz — w stałej kolejności; reszta losowo.
+        var letters = it.options.every(function (o) { return /^[A-Z](\.|$)/.test(o); });
+        var fixed = it.options.every(function (o) { return /^(TAK|NIE|BI|Prawda|Fałsz|Brak informacji)$/.test(o); });
+        it.shown = letters ? it.options.slice().sort() : fixed ? it.options.slice() : shuffle(it.options);
+      }
       return it;
     });
 
