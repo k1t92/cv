@@ -106,7 +106,43 @@ const FULL_BODY_3: Omit<WorkoutTemplate, "updatedAt">[] = [
   },
 ];
 
-export type PresetId = "ul4" | "fb3" | "empty";
+/** План третьего профиля (акцент на ягодицы и ноги), перенесён как есть. */
+const GLUTES_3: Omit<WorkoutTemplate, "updatedAt">[] = [
+  {
+    id: "A", title: "День A", focus: "Ягодицы · Ноги · Спина",
+    items: [
+      it("smith-hip-thrust", 3, 6, 10, "2", 120, ["hip-thrust"]),
+      it("smith-squat", 3, 8, 12, "2", 120, ["goblet-squat"]),
+      it("db-rdl", 3, 10, 12, "2", 120, ["rdl"]),
+      it("lat-pulldown", 3, 10, 12, "2", 90),
+      it("incline-db-press", 2, 10, 12, "2", 90, ["machine-chest-press"]),
+    ],
+  },
+  {
+    id: "B", title: "День B", focus: "Ноги · Ягодицы · Спина",
+    items: [
+      it("bulgarian-split-squat", 3, 8, 12, "2", 120, ["reverse-lunge"], { perSide: true }),
+      it("leg-press", 3, 10, 15, "2", 120, [], { note: "Стопы высоко и широко на платформе" }),
+      it("seated-leg-curl", 3, 10, 15, "1–2", 90, ["lying-leg-curl"]),
+      it("machine-row", 3, 10, 12, "2", 90, ["seated-cable-row"]),
+      it("hip-abduction", 2, 15, 20, "1", 60),
+      it("machine-crunch", 2, 12, 15, "2", 60, [], { note: "RIR в плане не указан — стоит 2" }),
+    ],
+  },
+  {
+    id: "C", title: "День C", focus: "Ягодицы · Плечи · Спина",
+    items: [
+      it("smith-hip-thrust", 3, 12, 15, "1–2", 90, ["hip-thrust"]),
+      it("reverse-lunge", 3, 10, 10, "2", 90, [], { perSide: true }),
+      it("cable-kickback", 3, 12, 15, "1", 60, [], { perSide: true }),
+      it("db-shoulder-press", 2, 10, 12, "2", 90),
+      it("seated-cable-row", 2, 10, 12, "2", 90, ["machine-row"]),
+      it("hip-abduction", 2, 15, 20, "1", 60),
+    ],
+  },
+];
+
+export type PresetId = "ul4" | "fb3" | "gl3" | "empty";
 
 export const PRESETS: Record<PresetId, { label: string; hint: string; note?: string; program: Omit<WorkoutTemplate, "updatedAt">[] }> = {
   ul4: {
@@ -118,6 +154,11 @@ export const PRESETS: Record<PresetId, { label: string; hint: string; note?: str
     label: "Full Body · 3 дня", hint: "День 1 → День 2 → День 3, всё тело каждый раз",
     note: "Упражнения, подходы, повторения и стартовые веса перенесены из твоего плана. RIR и отдых в нём не были указаны — стоят значения по умолчанию (база RIR 2 / 2 мин, изоляция RIR 1 / 60–90 с). Поправь при необходимости и подтверди.",
     program: FULL_BODY_3,
+  },
+  gl3: {
+    label: "Ягодицы + ноги · 3 дня", hint: "A → B → C, акцент на ягодицы, верх поддерживающе",
+    note: "Упражнения, подходы, повторения, RIR и отдых перенесены из плана как есть. Стартовых весов в нём нет — первую тренировку начни с комфортного веса на RIR 3. У скручиваний RIR не был указан — стоит 2.",
+    program: GLUTES_3,
   },
   empty: {
     label: "Пустой план", hint: "Одна тренировка A — добавишь упражнения сам",

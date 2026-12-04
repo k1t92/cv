@@ -39,6 +39,18 @@ describe("profiles", () => {
     expect((await listProfiles()).length).toBe(1);
   });
 
+  it("seeds the glutes 3-day plan for a new profile", async () => {
+    useProfilesDbForTests("p-test-2");
+    await initProfiles();
+    const g = await createProfile("Она", "gl3");
+    const d = new GymDB(g.dbName);
+    await seed(d, g.preset);
+    const ts = await d.templates.toArray();
+    expect(ts.map((t) => [t.id, t.items.length])).toEqual([["A", 5], ["B", 6], ["C", 6]]);
+    expect(ts[0].items[0]).toMatchObject({ exerciseId: "smith-hip-thrust", sets: 3, repMin: 6, repMax: 10, rir: "2", restSec: 120 });
+    expect(await d.exercises.get("cable-kickback")).toBeTruthy();
+  });
+
   it("every preset only references exercises that exist", () => {
     const ids = new Set(EXERCISES.map((e) => e.id));
     for (const p of Object.values(PRESETS)) for (const t of p.program) for (const i of t.items) {
