@@ -22,3 +22,8 @@ T("gramatyka", "B2", "moj-temat", "Tytuł tematu", "Polecenie.", [
 ## Kontrola jakości
 `node tools/validate.js` — sprawdza format, jedną poprawną odpowiedź, powtórzone opcje i pytania,
 obecność wyjaśnień. Przycisk „zgłoś błąd” przy ćwiczeniu kopiuje jego numer (np. `#b1-aspekt-3`).
+
+## Armenian Speaking Trainer
+`armenian/index.html` — один HTML-файл без зависимостей, тренажёр разговорного восточноармянского (интерфейс на русском).
+Откройте файл в браузере или по адресу https://k1t92.github.io/cv/armenian/. Прогресс хранится в localStorage; экспорт/импорт JSON в Настройках.
+Учебные данные — массивы `INITIAL_PHRASES`, `SUBSTITUTIONS`, `QUESTIONS`, `DIALOGUES`, `SITUATIONS` в начале скрипта.
