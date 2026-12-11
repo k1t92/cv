@@ -25,5 +25,6 @@ obecność wyjaśnień. Przycisk „zgłoś błąd” przy ćwiczeniu kopiuje je
 
 ## Armenian Speaking Trainer
 `armenian/index.html` — один HTML-файл без зависимостей, тренажёр разговорного восточноармянского (интерфейс на русском).
+Алфавит (39 букв и сочетаний) изучается внутри уроков: до 4 новых букв из фраз урока, вопросы «буква ↔ звук», «прочитай слово»; отдельная вкладка «Обучение → Алфавит».
 Откройте файл в браузере или по адресу https://k1t92.github.io/cv/armenian/. Прогресс хранится в localStorage; экспорт/импорт JSON в Настройках.
 Учебные данные — массивы `INITIAL_PHRASES`, `SUBSTITUTIONS`, `QUESTIONS`, `DIALOGUES`, `SITUATIONS` в начале скрипта.
