@@ -1,27 +1,36 @@
-# Polski B1–C2 — trening do egzaminu certyfikatowego
+# Certyfikat Polski C1 — trener (strona główna)
 
-Statyczna strona (HTML/CSS/JS, bez budowania). Działa z GitHub Pages: https://k1t92.github.io/cv/
+Statyczna aplikacja (HTML/CSS/JS, bez budowania i bez backendu): https://k1t92.github.io/cv/
 
-**Działy:** Gramatyka · Słownictwo (frazeologizmy, synonimy, antonimy, spójniki i partykuły) · Czytanie · Pisanie.
-**Poziomy:** B1, B2, C1, C2. Wszystko otwarte, bez blokad. Ćwiczenia podzielone są na zestawy po 10; jest też „Losowy zestaw”.
-Po sprawdzeniu każda błędna odpowiedź pokazuje poprawną formę i regułę („Dlaczego”). Najlepsze wyniki i szkice wypracowań zapisują się w przeglądarce.
+**Działy:** Start (dashboard) · Egzamin próbny · Słuchanie · Czytanie · Gramatyka · Pisanie · Mówienie · Słownictwo · Moje błędy · Powtórki · Statystyki · Ustawienia.
 
-Wszystkie ćwiczenia i teksty są oryginalne (osoby i miejsca w tekstach są fikcyjne).
+- **Egzamin próbny** — tryb egzaminacyjny: limity czasu (słuchanie 30, czytanie 60, gramatyka 60, pisanie 90, mówienie do 20 min), brak podpowiedzi, autozapis i wznowienie, wynik z progiem 60% w każdej części, przegląd odpowiedzi, historia. Pisanie i mówienie — samoocena według kryteriów egzaminu (bez AI). Słuchanie jest dostępne dopiero po dodaniu materiałów z pytaniami.
+- **Tryb nauki** — ćwiczenia z wyjaśnieniami; na poziomie C1 wyjaśnienia są po rosyjsku (`data/wyjasnienia-ru.js`), w pozostałych po polsku.
+- **Moje błędy i Powtórki** — każda błędna odpowiedź trafia do dziennika i do powtórek w odstępach 1 → 3 → 7 → 14 → 30 dni.
+- **Trening dnia** — dobierany do najsłabszych kategorii z ostatnich 30 dni.
+- **Dane** — `localStorage` pod kluczem `pl-c1:data` (domena jest wspólna z innymi aplikacjami), nagrania w IndexedDB; eksport/import JSON w Ustawieniach. Dane ze starej wersji strony są przenoszone automatycznie.
+
+Ćwiczenia i teksty są oryginalne, przygotowane na wzór formatu egzaminu — to nie są oficjalne zadania.
+
+## Struktura
+- `js/store.js` — dane użytkownika, migracje, powtórki, eksport/import, IndexedDB.
+- `js/core.js` — router, nawigacja, indeks ćwiczeń, silnik sesji ćwiczeń.
+- `js/analytics.js` — statystyki, gotowość, plan dnia. `js/views.js` — widoki. `js/exam.js` — egzamin. `js/studio.js` — pisanie, mówienie, słuchanie.
+- `data/*.js` — ćwiczenia (`T`, `R`, `W` z `data/bank.js`), `teoria.js` (kategorie + teoria po rosyjsku), `leksyka-c1.js`, `egzamin-zadania.js`, `wyjasnienia-ru.js`.
 
 ## Dodawanie ćwiczeń
-Najprościej w `data/wlasne.js`. Format (szczegóły w `data/bank.js`):
+W `data/wlasne.js`:
 
 ```js
-T("gramatyka", "B2", "moj-temat", "Tytuł tematu", "Polecenie.", [
+T("gramatyka", "C1", "moj-temat", "Tytuł tematu", "Polecenie.", [
   ["Zdanie z luką ___ .", "*poprawna|błędna|błędna", "Wyjaśnienie reguły."],   // wybór
   ["Wpisz formę ___ (czasownik).", "=forma|inna poprawna", "Wyjaśnienie."]      // wpisywanie
 ]);
 ```
-`[[tekst]]` = podkreślenie, `**tekst**` = pogrubienie, `\n` = nowa linia.
+Nowy temat przypisz do kategorii w `data/teoria.js` (pole `topics`). Rosyjskie wyjaśnienie: `WYJ_RU["c1-moj-temat-1"] = "…"`.
 
 ## Kontrola jakości
-`node tools/validate.js` — sprawdza format, jedną poprawną odpowiedź, powtórzone opcje i pytania,
-obecność wyjaśnień. Przycisk „zgłoś błąd” przy ćwiczeniu kopiuje jego numer (np. `#b1-aspekt-3`).
+`node tools/validate.js` — format, jedna poprawna odpowiedź, duplikaty, obecność wyjaśnień.
 
 ## Armenian Speaking Trainer
 `armenian/index.html` — один HTML-файл без зависимостей, тренажёр разговорного восточноармянского (интерфейс на русском).
