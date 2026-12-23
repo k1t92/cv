@@ -37,3 +37,6 @@ Nowy temat przypisz do kategorii w `data/teoria.js` (pole `topics`). Rosyjskie w
 Алфавит (39 букв и сочетаний) изучается внутри уроков: до 4 новых букв из фраз урока, вопросы «буква ↔ звук», «прочитай слово»; отдельная вкладка «Обучение → Алфавит».
 Откройте файл в браузере или по адресу https://k1t92.github.io/cv/armenian/. Прогресс хранится в localStorage; экспорт/импорт JSON в Настройках.
 Учебные данные — массивы `INITIAL_PHRASES`, `SUBSTITUTIONS`, `QUESTIONS`, `DIALOGUES`, `SITUATIONS` в начале скрипта.
+
+## ERIK — DUALITY
+`duality/`: сайт-портфолио фотографа и модели с админкой (Next.js, PostgreSQL). Не работает на GitHub Pages, нужен сервер. Инструкция: `duality/README.md`.
