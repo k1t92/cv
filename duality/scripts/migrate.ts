@@ -27,6 +27,11 @@ if ((await db.select({ id: albums.id }).from(albums).where(eq(albums.kind, "digi
 }
 if (process.env.STORAGE_DRIVER === "supabase") {
   const key = process.env.SUPABASE_SECRET_KEY!, name = process.env.SUPABASE_BUCKET || "duality";
+  // A public key reaches Supabase but is refused by its access rules, with an error that does not say why.
+  let role = key.startsWith("sb_publishable_") ? "publishable" : "";
+  if (key.startsWith("eyJ")) try { role = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString()).role; } catch {}
+  if (role === "publishable" || role === "anon")
+    throw new Error("SUPABASE_SECRET_KEY holds the public (publishable/anon) key. Use the Secret key: Supabase → Settings → API Keys.");
   const api = new StorageClient(`${process.env.SUPABASE_URL!.replace(/\/$/, "")}/storage/v1`, { apikey: key, Authorization: `Bearer ${key}` });
   if ((await api.getBucket(name)).error) {
     const { error } = await api.createBucket(name, { public: false });
