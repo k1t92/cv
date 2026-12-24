@@ -70,9 +70,9 @@ export function Uploader({ albumId }: { albumId: string }) {
     <div>
       <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}
         className={`flex min-h-32 flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors has-focus-visible:outline-2 ${over ? "border-[#17181b] bg-[#17181b0f]" : "border-[#17181b40] bg-white"}`}>
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,image/avif" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,image/avif,.nef,.arw,.cr2,.dng" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         <span className="text-lg font-semibold">Перетащи фотографии сюда или нажми, чтобы выбрать</span>
-        <span className="mt-1 text-dim">Можно сразу много. JPG, PNG, WebP, TIFF, AVIF в полном размере.</span>
+        <span className="mt-1 text-dim">Можно сразу много. JPG, PNG, WebP, TIFF, AVIF или RAW (NEF, ARW, CR2, DNG) в полном размере.</span>
       </label>
       {jobs.length > 0 && (
         <div className="mt-3" aria-live="polite">

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bookingSchema } from "@/lib/booking";
 import { hashPassword, sign, unsign, verifyPassword } from "@/lib/crypto";
 import { masonry } from "@/lib/masonry";
+import { embeddedJpeg, isTiff } from "@/lib/raw";
 import { sameOrigin } from "@/lib/request";
 import { settingsSchema, withoutPlaceholders } from "@/lib/settings-schema";
 import { downloadName, slugify } from "@/lib/slug";
@@ -71,5 +72,15 @@ describe("placeholders", () => {
   it("hides unfilled fields from visitors and keeps real text", () => {
     const s = withoutPlaceholders(settingsSchema.parse({ agency: "Agency [Paris]", photoIntro: "Shows. Replace this line in the admin panel." }));
     expect([s.surname, s.height, s.agency, s.photoIntro, s.name]).toEqual(["", "", "Agency [Paris]", "Shows.", "Erik"]);
+  });
+});
+
+describe("camera RAW", () => {
+  const jpeg = (w: number, h: number, sof = 0xc0, parts = 3) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, sof, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, parts, ...Array(12).fill(0)]);
+  it("finds the largest ordinary JPEG and ignores sensor data", () => {
+    const file = Buffer.concat([Buffer.from("49492a0008000000", "hex"), jpeg(640, 424), jpeg(9000, 9000, 0xc3), jpeg(5568, 3712), jpeg(1620, 1080), jpeg(8000, 8000, 0xc0, 1)]);
+    expect(isTiff(file)).toBe(true);
+    expect(embeddedJpeg(file)).toMatchObject({ width: 5568, height: 3712 });
+    expect(embeddedJpeg(Buffer.from("49492a0008000000", "hex"))).toBeNull();
   });
 });

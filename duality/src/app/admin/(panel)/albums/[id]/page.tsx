@@ -9,6 +9,7 @@ import { albums, artists, db, photos } from "@/db";
 import { albumOptions, allCategories } from "@/lib/admin-data";
 import { requireAdmin } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
+import { looksLikeThumbnail } from "@/lib/raw";
 import { getSettings } from "@/lib/settings";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
@@ -34,7 +35,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           roles={{ albumCover: a.coverPhotoId, artistCover: artist?.coverPhotoId ?? null, hero: model ? s.modelHero : s.photoHero, press: s.pressPhotos }}
           photos={list.map((p) => ({
             id: p.id, title: p.title, description: p.description, alt: p.alt, date: p.date, place: p.place, published: p.published, featured: p.featured, allowDownload: p.allowDownload,
-            width: p.width, height: p.height, bytes: p.bytes, originalName: p.originalName, likes: p.likes, hasGps: p.hasGps,
+            width: p.width, height: p.height, bytes: p.bytes, originalName: p.originalName, likes: p.likes, hasGps: p.hasGps, broken: looksLikeThumbnail(p),
             thumb: `/media/${p.id}/${p.version}-480.webp`, preview: `/media/${p.id}/${p.version}-${p.widths.at(1) ?? 480}.webp`,
           }))} />
       </div>

@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   let info: Awaited<ReturnType<typeof processOriginal>>;
   try { info = await processOriginal(t.id, data); } catch (e) {
     console.error("[upload]", e);
-    return reject("Файл повреждён или это не изображение");
+    return reject((e as Error).message === "raw_without_preview" ? "Внутри RAW нет большого снимка. Экспортируй его в JPG" : "Файл повреждён или это не изображение");
   }
   const { date, ...rest } = info;
   const common = { ...rest, originalKey: t.key, originalName: t.name.slice(0, 200) };

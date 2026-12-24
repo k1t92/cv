@@ -20,8 +20,8 @@ export async function POST(req: Request) {
   if (!p.success) return fail("Некорректный запрос");
   const { kind, target, name, type, size } = p.data;
   if (size > maxUploadBytes()) return fail(`Файл больше ${maxUploadBytes() / 1048576} МБ`, 413);
-  const ext = kind === "kit" ? (type === "application/pdf" ? "pdf" : null) : EXT[type];
-  if (!ext) return fail(kind === "kit" ? "Нужен файл PDF" : "Подходят JPG, PNG, WebP, TIFF и AVIF. RAW и HEIC сначала экспортируй в JPG", 415);
+  const ext = kind === "kit" ? (type === "application/pdf" ? "pdf" : null) : (/\.(nef|arw|cr2|dng)$/i.exec(name)?.[1].toLowerCase() ?? EXT[type]);
+  if (!ext) return fail(kind === "kit" ? "Нужен файл PDF" : "Подходят JPG, PNG, WebP, TIFF, AVIF и RAW: NEF, ARW, CR2, DNG. Другие форматы сначала экспортируй в JPG", 415);
   if (kind === "photo" && !(target && (await db.select({ id: albums.id }).from(albums).where(eq(albums.id, target))).length)) return fail("Альбом не найден", 404);
   if (kind === "replace" && !(target && (await db.select({ id: photos.id }).from(photos).where(eq(photos.id, target))).length)) return fail("Фото не найдено", 404);
 

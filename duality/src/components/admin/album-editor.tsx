@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flagPhotos, movePhotos, removePhotos, reorder, setRole, updatePhoto } from "@/app/admin/actions";
 import { Grip, Sortable, useSortItem } from "./sortable";
@@ -7,7 +8,7 @@ import { uploadFile } from "./uploader";
 
 export type AdminPhoto = {
   id: string; title: string; description: string; alt: string; date: string | null; place: string; published: boolean; featured: boolean; allowDownload: boolean;
-  width: number; height: number; bytes: number; originalName: string; likes: number; hasGps: boolean; thumb: string; preview: string;
+  width: number; height: number; bytes: number; originalName: string; likes: number; hasGps: boolean; broken: boolean; thumb: string; preview: string;
 };
 type Props = {
   kind: string; photos: AdminPhoto[]; albums: { id: string; label: string }[]; albumId: string; downloads: string; hasArtist: boolean;
@@ -28,6 +29,7 @@ export function AlbumEditor({ photos: initial, albums, albumId, kind, roles, dow
 
   return (
     <>
+      <Repair ids={photos.filter((p) => p.broken).map((p) => p.id)} />
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <p className="text-dim">Нажми на фото, чтобы изменить его. Тяни за точки, чтобы поменять порядок.</p>
         <button type="button" className="min-h-11 font-medium underline underline-offset-4" onClick={() => (list.length === photos.length ? clear() : setPicked(new Set(photos.map((p) => p.id))))}>{list.length === photos.length ? "Снять выделение" : "Выделить все"}</button>
@@ -55,6 +57,31 @@ export function AlbumEditor({ photos: initial, albums, albumId, kind, roles, dow
       )}
       {open && <PhotoPanel key={open.id} photo={open} close={() => setOpenId(null)} {...{ albums, albumId, kind, roles, downloads, hasArtist }} />}
     </>
+  );
+}
+
+/** Photos whose previews were built from the thumbnail inside a RAW file. */
+function Repair({ ids }: { ids: string[] }) {
+  const [left, setLeft] = useState(0);
+  const router = useRouter();
+  const toast = useToast();
+  if (!ids.length) return null;
+  async function run() {
+    let failed = 0;
+    for (const [i, id] of ids.entries()) {
+      setLeft(ids.length - i);
+      const res = await fetch(`/api/admin/photos/${id}/rebuild`, { method: "POST" }).catch(() => null);
+      if (!res?.ok) failed++;
+    }
+    setLeft(0);
+    toast(failed ? `Не получилось исправить: ${failed}` : "Готово, фото в полном качестве", failed > 0);
+    router.refresh();
+  }
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-[#fff1d6] p-4">
+      <p className="max-w-xl flex-1 basis-64">Низкое качество на сайте у {ids.length} фото: вместо снимка из RAW взята миниатюра. Оригиналы целы, загружать заново не нужно.</p>
+      <button type="button" className={button} disabled={left > 0} onClick={run}>{left ? `Осталось: ${left}. Не закрывай страницу` : "Исправить качество"}</button>
+    </div>
   );
 }
 
@@ -127,8 +154,8 @@ function PhotoPanel({ photo, close, albums, albumId, kind, roles, downloads, has
         </div>
         <Field label="Альбом"><select className={input} value={albumId} disabled={busy} onChange={(e) => { const to = e.target.value; act(() => movePhotos([photo.id], to), "Перенесено", close); }}>{albums.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></Field>
         <div className="mt-auto flex flex-wrap gap-2 border-t border-[#17181b1f] pt-4">
-          <label className={`${quiet} has-focus-visible:outline-2`}><input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/tiff,image/avif" onChange={(e) => replace(e.target.files?.[0])} />{replacing || "Заменить файл"}</label>
-          <a className={quiet} href={`/download/${photo.id}`}>Скачать оригинал</a>
+          <label className={`${quiet} has-focus-visible:outline-2`}><input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/tiff,image/avif,.nef,.arw,.cr2,.dng" onChange={(e) => replace(e.target.files?.[0])} />{replacing || "Заменить файл"}</label>
+          <a className={quiet} href={`/download/${photo.id}?original`}>Скачать оригинал</a>
           <button type="button" className={danger} disabled={busy} onClick={() => confirm("Удалить фото навсегда вместе с оригиналом?") && act(() => removePhotos([photo.id]), "Удалено", close)}>Удалить</button>
         </div>
       </div>
