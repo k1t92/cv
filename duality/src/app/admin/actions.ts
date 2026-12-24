@@ -107,12 +107,15 @@ export async function deleteAlbum(albumId: string) {
 }
 
 /* ── Порядок ── */
-export async function reorder(what: "artists" | "albums" | "photos", order: string[]): Promise<Result> {
+export async function reorder(what: "artists" | "albums" | "photos" | "featured", order: string[]): Promise<Result> {
   await requireAdmin();
   const list = ids.parse(order);
-  const table = { artists, albums, photos }[z.enum(["artists", "albums", "photos"]).parse(what)];
+  const kind = z.enum(["artists", "albums", "photos", "featured"]).parse(what);
+  const table = { artists, albums, photos, featured: photos }[kind];
   const cases = sql.join(list.map((x, i) => sql`when ${x}::uuid then ${i}::int`), sql` `);
-  await db.update(table).set({ position: sql`case ${table.id} ${cases} end` }).where(inArray(table.id, list));
+  const position = sql`case ${table.id} ${cases} end`;
+  if (kind === "featured") await db.update(photos).set({ featuredPosition: position }).where(inArray(photos.id, list));
+  else await db.update(table).set({ position }).where(inArray(table.id, list));
   return done();
 }
 
@@ -128,7 +131,14 @@ export async function updatePhoto(photoId: string, data: z.input<typeof photoSch
 const flags = z.object({ published: z.boolean(), featured: z.boolean(), allowDownload: z.boolean() }).partial();
 export async function flagPhotos(list: string[], data: z.input<typeof flags>): Promise<Result> {
   await requireAdmin();
-  await db.update(photos).set(flags.parse(data)).where(inArray(photos.id, ids.parse(list)));
+  const set = flags.parse(data), chosen = ids.parse(list);
+  if (set.featured) {
+    // Newly selected photos go to the end of Selected Works; the ones already there keep their place.
+    const [{ m }] = await db.select({ m: max(photos.featuredPosition) }).from(photos).where(eq(photos.featured, true));
+    const cases = sql.join(chosen.map((x, i) => sql`when ${x}::uuid then ${(m ?? -1) + 1 + i}::int`), sql` `);
+    await db.update(photos).set({ featuredPosition: sql`case ${photos.id} ${cases} end` }).where(and(inArray(photos.id, chosen), eq(photos.featured, false)));
+  }
+  await db.update(photos).set(set).where(inArray(photos.id, chosen));
   return done();
 }
 export async function movePhotos(list: string[], albumId: string): Promise<Result> {

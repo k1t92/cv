@@ -10,26 +10,27 @@ import { Selected } from "@/components/selected";
 import { World } from "@/components/world";
 import { getAlbums, getArtists, getFeatured, getHero } from "@/lib/content";
 import { formatDate } from "@/lib/format";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Live photography", alternates: { canonical: "/photography" } };
 
 export default async function Page() {
-  const s = await getSettings();
+  const s = await getSite();
   const [hero, featured, artists, work] = await Promise.all([getHero("photography", s.photoHero), getFeatured("photography"), getArtists(), getAlbums("work")]);
   return (
     <World world="photography">
       <Header world="photography" name={s.name} overlay />
       <main id="main">
-        <section className="relative flex min-h-svh flex-col justify-end overflow-hidden pt-24">
+        <section className="relative flex min-h-[max(100svh,34rem)] flex-col justify-end overflow-hidden pt-24">
           {hero && <Picture photo={hero} sizes="100vw" priority className="absolute inset-0 size-full" />}
           <div className="absolute inset-0 bg-linear-to-t from-[#0a0809] via-[#0a080966] via-35% to-[#0a080940]" />
           <div className="relative px-[clamp(.75rem,1.6vw,1.75rem)]">
-            <Equalizer lines={["Live", "Photography"]} />
+            {/* Anchored to the bottom of an empty box: the title grows upwards to its final size without moving the page. */}
+            <div className="relative h-0"><Equalizer lines={["Live", "Photography"]} className="absolute inset-x-0 bottom-0" /></div>
           </div>
           <div className="shell relative flex flex-wrap items-end justify-between gap-x-10 gap-y-6 pt-7 pb-9">
             <p className="lead">{s.photoIntro}</p>
-            <a href={featured.length ? "#selected" : "#artists"} className="btn">Explore work</a>
+            {featured.length || artists.length ? <a href={featured.length ? "#selected" : "#artists"} className="btn">Explore work</a> : <Link href="/book?as=photographer" className="btn">Book me</Link>}
           </div>
         </section>
 
@@ -42,7 +43,7 @@ export default async function Page() {
 
         <section id="artists" className="shell pt-[clamp(6rem,13vw,12rem)]">
           <h2 className="display mb-[clamp(1.5rem,3vw,3rem)] text-[clamp(2.25rem,5vw,4.75rem)]">Artists</h2>
-          {artists.length ? <ArtistIndex artists={artists} /> : <p className="lead text-dim">No artists published yet.</p>}
+          {artists.length ? <ArtistIndex artists={artists} /> : <p className="lead text-dim">The first stories are on their way.</p>}
         </section>
 
         {work.length > 0 && (

@@ -4,7 +4,7 @@ import { DemoButton } from "@/components/admin/forms";
 import { Title } from "@/components/admin/auth-shell";
 import { artists, bookingRequests, db, photos } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { mailConfigured } from "@/lib/mail";
+import { bookingInbox, mailConfigured } from "@/lib/mail";
 import { getSettings } from "@/lib/settings";
 
 export default async function Page() {
@@ -22,7 +22,7 @@ export default async function Page() {
     { ok: !placeholder(s.photoAbout, s.modelAbout, s.pressBio), text: "Напиши тексты о себе", href: "/admin/settings" },
     { ok: !placeholder(s.height, s.clothing, s.shoes, s.eyes, s.hair, s.agency), text: "Заполни параметры модели", href: "/admin/modeling" },
     { ok: !placeholder(s.legalName, s.legalContact), text: "Укажи данные для Privacy Policy", href: "/admin/settings" },
-    { ok: mailConfigured() && !!process.env.BOOKING_TO, text: "Подключи почту для заявок (переменные окружения, см. README)", href: "/admin/bookings" },
+    { ok: mailConfigured() && !!bookingInbox(), text: "Подключи почту для заявок (переменные окружения, см. README)", href: "/admin/bookings" },
   ];
   return (
     <>

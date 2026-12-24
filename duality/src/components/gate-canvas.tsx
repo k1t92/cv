@@ -41,6 +41,15 @@ export function GateCanvas({ target, root }: { target: React.RefObject<number>; 
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
+    let stop = () => {};
+    const start = () => { stop = run(canvas) ?? stop; };
+    // The doors must be usable first; the light behind them can wait until the browser is free.
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(start, { timeout: 1500 });
+    return () => { cancel(id); stop(); };
+
+    function run(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
     if (!gl) { canvas.style.display = "none"; return; }
     const program = gl.createProgram()!;
@@ -58,12 +67,17 @@ export function GateCanvas({ target, root }: { target: React.RefObject<number>; 
 
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const stacked = matchMedia("(max-width: 47.99rem), (orientation: portrait)");
-    let frame = 0, hot = 0, scale = Math.min(devicePixelRatio, 1.25), slow = 0, last = 0;
+    let frame = 0, hot = 0, slow = 0, last = 0;
+    // Smoke is soft by nature: phones get fewer pixels and 30 frames a second, and stay cool.
+    const phone = matchMedia("(pointer: coarse)").matches;
+    let scale = phone ? 0.6 : Math.min(devicePixelRatio, 1.25);
     const mouse = { x: 0.3, y: 0.4, tx: 0.3, ty: 0.4 };
     const size = () => { canvas.width = canvas.clientWidth * scale; canvas.height = canvas.clientHeight * scale; gl.viewport(0, 0, canvas.width, canvas.height); };
     const draw = (now: number) => {
-      // Weak GPU: lower the resolution once instead of dropping frames.
-      if (last && now - last > 40 && ++slow === 20 && scale > 0.5) { scale = 0.5; size(); }
+      if (phone && last && now - last < 30) { frame = requestAnimationFrame(draw); return; }
+      // Weak GPU: first lower the resolution, then keep the last frame as a still picture.
+      if (last && now - last > (phone ? 70 : 40)) slow++;
+      if (slow === 8 && scale > 0.4) { scale = 0.4; slow++; size(); }
       last = now;
       hot += (target.current - hot) * 0.045;
       mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
@@ -73,17 +87,19 @@ export function GateCanvas({ target, root }: { target: React.RefObject<number>; 
       gl.uniform2f(u.r, canvas.width, canvas.height); gl.uniform1f(u.t, still ? 8 : now / 1000 + 8);
       gl.uniform1f(u.seam, seam); gl.uniform1f(u.up, up ? 1 : 0); gl.uniform1f(u.hot, hot); gl.uniform2f(u.m, mouse.x, mouse.y);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!still && !document.hidden) frame = requestAnimationFrame(draw);
+      canvas.classList.add("on");
+      if (!still && slow < 24 && !document.hidden) frame = requestAnimationFrame(draw);
     };
     const move = (e: PointerEvent) => { mouse.tx = e.clientX / innerWidth; mouse.ty = e.clientY / innerHeight; };
     const wake = () => { cancelAnimationFrame(frame); last = 0; if (!document.hidden) frame = requestAnimationFrame(draw); };
-    const resize = () => { size(); if (still) wake(); };
+    const resize = () => { size(); wake(); };
     size(); wake();
     addEventListener("resize", resize); addEventListener("pointermove", move); document.addEventListener("visibilitychange", wake);
     return () => {
       cancelAnimationFrame(frame);
       removeEventListener("resize", resize); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", wake);
     };
+    }
   }, [root, target]);
   return <canvas ref={ref} aria-hidden />;
 }

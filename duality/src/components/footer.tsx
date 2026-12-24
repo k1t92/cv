@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { fullName } from "@/lib/settings-schema";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import type { World } from "@/lib/types";
 import { CrossLink } from "./transition";
 
 export async function Footer({ world, cta = true }: { world: World; cta?: boolean }) {
-  const s = await getSettings();
+  const s = await getSite();
   const hell = world === "photography";
   return (
     <footer className="shell mt-[clamp(6rem,14vw,13rem)] pb-24 md:pb-10">

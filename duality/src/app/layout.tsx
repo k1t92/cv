@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { siteUrl } from "@/lib/env";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { fullName } from "@/lib/settings-schema";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const s = await getSettings();
+  const s = await getSite();
   const title = `${fullName(s)}, photographer and model`;
   return {
     metadataBase: new URL(siteUrl()),

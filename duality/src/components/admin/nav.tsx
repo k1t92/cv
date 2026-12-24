@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [["/admin", "Обзор"], ["/admin/photography", "Фотография"], ["/admin/modeling", "Моделинг"], ["/admin/private", "Закрытые"], ["/admin/bookings", "Заявки"], ["/admin/analytics", "Аналитика"], ["/admin/settings", "Настройки"]];
+const LINKS = [["/admin", "Обзор"], ["/admin/photography", "Фотография"], ["/admin/modeling", "Моделинг"], ["/admin/featured", "Selected Works"], ["/admin/private", "Закрытые"], ["/admin/bookings", "Заявки"], ["/admin/analytics", "Аналитика"], ["/admin/settings", "Настройки"]];
 export function AdminNav({ fresh }: { fresh: number }) {
   const path = usePathname();
   return (

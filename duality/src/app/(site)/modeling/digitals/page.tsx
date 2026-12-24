@@ -6,12 +6,12 @@ import { Measurements } from "@/components/measurements";
 import { World } from "@/components/world";
 import { getAlbums } from "@/lib/content";
 import { formatDate } from "@/lib/format";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Digitals" };
 
 export default async function Page() {
-  const [s, sets] = await Promise.all([getSettings(), getAlbums("digitals")]);
+  const [s, sets] = await Promise.all([getSite(), getAlbums("digitals")]);
   return (
     <World world="modeling">
       <Header world="modeling" name={s.name} />

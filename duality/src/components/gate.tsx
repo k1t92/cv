@@ -60,9 +60,10 @@ export function Gate({ name, surname, tagline, rooms }: { name: string; surname:
   );
 
   const words = tagline.match(/[^.]+\.?/g)?.map((w) => w.trim()) ?? [];
+  const full = [name, surname].filter(Boolean).join(" ");
   const signature = (
     <>
-      <span className="block text-[clamp(1.5rem,3.3vw,3.25rem)] leading-none font-[800] tracking-[-0.01em] uppercase [font-stretch:130%]">{name} {surname}</span>
+      <span className="block text-[clamp(1.5rem,3.3vw,3.25rem)] leading-none font-[800] tracking-[-0.01em] uppercase [font-stretch:130%]">{full}</span>
       <span className="mx-auto mt-3 grid grid-cols-2 gap-x-[1.6em] text-[0.8125rem] leading-snug md:text-[0.9375rem]">
         <span className="text-right">Photographer</span><span className="text-left">Model</span>
         <span className="text-right opacity-75">{words[0]}</span><span className="text-left opacity-75">{words.slice(1).join(" ")}</span>
@@ -72,7 +73,7 @@ export function Gate({ name, surname, tagline, rooms }: { name: string; surname:
 
   return (
     <main ref={root} className="gate" data-cursor-zone="gate">
-      <h1 className="sr-only">{name} {surname}, photographer and model. {tagline}</h1>
+      <h1 className="sr-only">{full}, photographer and model. {tagline}</h1>
       <GateCanvas target={lean} root={root} />
       <div className="gate-name pale" aria-hidden>{signature}</div>
       <div className="gate-name ink" aria-hidden>{signature}</div>

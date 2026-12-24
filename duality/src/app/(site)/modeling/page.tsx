@@ -7,12 +7,12 @@ import { Reveal } from "@/components/reveal";
 import { Selected } from "@/components/selected";
 import { World } from "@/components/world";
 import { getAlbums, getFeatured, getHero } from "@/lib/content";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Model", alternates: { canonical: "/modeling" } };
 
 export default async function Page() {
-  const s = await getSettings();
+  const s = await getSite();
   const [hero, featured, albums, digitals] = await Promise.all([getHero("modeling", s.modelHero), getFeatured("modeling"), getAlbums("modeling"), getAlbums("digitals")]);
   const polaroids = digitals.flatMap((d) => d.photos).slice(0, 4);
   return (
@@ -29,7 +29,7 @@ export default async function Page() {
           </h1>
           <div className="shell relative z-10 flex flex-col items-start gap-6 pt-6 pb-9 md:absolute md:bottom-0 md:left-0 md:max-w-[36vw]">
             <p className="lead">{s.modelIntro}</p>
-            <Link href="/modeling/portfolio" className="btn">View portfolio</Link>
+            {albums.length > 0 ? <Link href="/modeling/portfolio" className="btn">View portfolio</Link> : <Link href="/modeling/about" className="btn">About me</Link>}
           </div>
         </section>
 

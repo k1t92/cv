@@ -11,10 +11,10 @@ export const settingsSchema = z.object({
   tagline: text("Two worlds. One perspective."),
   seoDescription: text("Concert photography and modeling portfolio of Erik. Two worlds, one perspective."),
   photoHero: photo,
-  photoIntro: text("Concerts, backstage and the minutes in between. Replace this line in the admin panel."),
+  photoIntro: text("Concerts, backstage and the minutes in between."),
   photoAbout: text("[Short text about you as a photographer: who you shoot, how you work, where you are based.]"),
   modelHero: photo,
-  modelIntro: text("Editorial, fashion and commercial. Replace this line in the admin panel."),
+  modelIntro: text("Editorial, fashion and commercial."),
   modelAbout: text("[Short biography for brands and agencies.]"),
   height: text("[Height]"),
   chest: text("[Chest]"),
@@ -39,3 +39,9 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const fullName = (s: Settings) => [s.name, s.surname].filter(Boolean).join(" ");
+
+const PLACEHOLDER = /^\s*\[[^\]]*\]\s*$/;
+const NOTE = / ?Replace this line in the admin panel\.?/;
+/** What visitors may see: fields still holding a bracketed placeholder count as empty. */
+export const withoutPlaceholders = (s: Settings): Settings =>
+  Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v !== "string" ? v : PLACEHOLDER.test(v) ? "" : v.replace(NOTE, "")])) as Settings;

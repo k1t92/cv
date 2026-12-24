@@ -5,7 +5,7 @@ import { BookingControls } from "@/components/admin/forms";
 import { quiet } from "@/components/admin/styles";
 import { BOOKING_STATUSES, bookingAttachments, bookingRequests as b, db } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { mailConfigured } from "@/lib/mail";
+import { bookingInbox, mailConfigured } from "@/lib/mail";
 
 const ROLE = { photographer: "Фотограф", model: "Модель", other: "Оба / другое" };
 const FILTER = { "": "Все", new: "Новые", in_progress: "В работе", completed: "Завершённые" };
@@ -16,11 +16,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const status = BOOKING_STATUSES.find((s) => s === wanted);
   const list = await db.select().from(b).where(status ? eq(b.status, status) : undefined).orderBy(desc(b.createdAt)).limit(300);
   const files = list.length ? await db.select().from(bookingAttachments).where(inArray(bookingAttachments.bookingId, list.map((x) => x.id))) : [];
-  const ready = mailConfigured() && process.env.BOOKING_TO;
+  const ready = mailConfigured() && bookingInbox();
   return (
     <>
       <Title>Заявки</Title>
-      {!ready && <p className="mb-6 max-w-2xl rounded-md bg-[#fff1d6] p-4">Письма пока не отправляются: заявки сохраняются только здесь. Задай MAIL_FROM, BOOKING_TO и ключ Resend или SMTP в переменных окружения (см. README).</p>}
+      {!ready && <p className="mb-6 max-w-2xl rounded-md bg-[#fff1d6] p-4">Письма пока не отправляются: заявки сохраняются только здесь. Добавь в Vercel переменную RESEND_API_KEY и опубликуй сайт заново (см. README).</p>}
       <nav aria-label="Фильтр" className="mb-6 flex flex-wrap gap-1">
         {Object.entries(FILTER).map(([k, label]) => <Link key={k} href={k ? `?status=${k}` : "?"} className={`flex min-h-11 items-center rounded-md px-3 font-medium ${(status ?? "") === k ? "bg-[#17181b] text-white" : "hover:bg-[#17181b12]"}`}>{label}</Link>)}
       </nav>

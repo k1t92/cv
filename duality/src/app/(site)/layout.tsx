@@ -7,7 +7,7 @@ import { TransitionProvider } from "@/components/transition";
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <TransitionProvider>
-      <noscript><style>{".reveal{opacity:1!important;transform:none!important}[data-fit]{visibility:visible!important}"}</style></noscript>
+      <noscript><style>{".reveal{opacity:1!important;transform:none!important}[data-fit]{visibility:visible!important}.gate canvas{display:none}"}</style></noscript>
       {children}
       <BasketButton />
       <ConsentBanner />

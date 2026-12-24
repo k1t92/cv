@@ -5,7 +5,7 @@ import { Masonry } from "@/components/gallery";
 import { Header } from "@/components/header";
 import { World } from "@/components/world";
 import { getCategories, searchPhotos } from "@/lib/content";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Search", robots: { index: false } };
 const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) ? v : "");
@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
   const world = p.world === "photography" || p.world === "modeling" ? p.world : null;
   const query = { q: str(p.q), world, category: str(p.category), from: day(str(p.from)), to: day(str(p.to)) };
-  const [s, categories, results] = await Promise.all([getSettings(), getCategories(), searchPhotos(query)]);
+  const [s, categories, results] = await Promise.all([getSite(), getCategories(), searchPhotos(query)]);
   const theme = world ?? "photography";
   const active = query.q || query.category || query.from || query.to;
   return (

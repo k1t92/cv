@@ -5,12 +5,12 @@ import { Tile, Viewer } from "@/components/gallery";
 import { Header } from "@/components/header";
 import { World } from "@/components/world";
 import { getPhotosByIds } from "@/lib/content";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { fullName } from "@/lib/settings-schema";
 
 export const metadata: Metadata = { title: "Press and media kit" };
 export default async function Page() {
-  const s = await getSettings();
+  const s = await getSite();
   const photos = await getPhotosByIds(s.pressPhotos);
   const contact = [["Email", s.contactEmail], ["Phone", s.contactPhone], ["Based in", s.basedIn], ["Agency", s.agency]].filter(([, v]) => v);
   return (
@@ -21,7 +21,7 @@ export default async function Page() {
         <div className="mt-[clamp(2rem,5vw,4.5rem)] grid gap-12 md:grid-cols-12">
           <div className="md:col-span-7">
             <h2 className="sr-only">Biography</h2>
-            <p className="fine-sm max-w-[46ch] text-[clamp(1.375rem,2.1vw,2rem)] whitespace-pre-line">{s.pressBio}</p>
+            <p className="fine-sm max-w-[46ch] text-[clamp(1.375rem,2.1vw,2rem)] whitespace-pre-line">{s.pressBio || s.seoDescription}</p>
             {s.mediaKit && <a href="/press-kit" download className="btn mt-8">Download media kit, PDF {(s.mediaKit.bytes / 1048576).toFixed(1)} MB</a>}
           </div>
           <div className="md:col-span-4 md:col-start-9">

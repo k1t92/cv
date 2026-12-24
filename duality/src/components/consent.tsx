@@ -8,11 +8,21 @@ async function save(value: Exclude<Consent, null>) {
   await fetch("/api/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
 }
 
-/** Both answers cost one click and look the same; nothing optional is stored before "Allow". */
+/**
+ * Both answers cost one click and look the same; nothing optional is stored before "Allow".
+ * That is why the question can wait until the first look at the photos: it appears on scroll, or after 12 seconds.
+ */
 export function ConsentBanner() {
   const [show, setShow] = useState(false);
   const path = usePathname();
-  useEffect(() => { setShow(path !== "/" && readConsent() === null); }, [path]);
+  useEffect(() => {
+    if (path === "/" || readConsent() !== null) return setShow(false);
+    const ask = () => setShow(readConsent() === null);
+    const scrolled = () => { if (scrollY > innerHeight * 0.4) ask(); };
+    const timer = setTimeout(ask, 12_000);
+    addEventListener("scroll", scrolled, { passive: true });
+    return () => { clearTimeout(timer); removeEventListener("scroll", scrolled); };
+  }, [path]);
   if (!show) return null;
   const answer = (v: "all" | "anon") => { setShow(false); save(v); };
   return (

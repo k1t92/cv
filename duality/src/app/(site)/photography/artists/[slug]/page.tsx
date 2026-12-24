@@ -8,7 +8,7 @@ import { mediaUrl, Picture } from "@/components/picture";
 import { World } from "@/components/world";
 import { getArtist } from "@/lib/content";
 import { formatDate } from "@/lib/format";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ event?: string }> };
 
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Page({ params, searchParams }: Props) {
-  const [{ slug }, { event }, s] = await Promise.all([params, searchParams, getSettings()]);
+  const [{ slug }, { event }, s] = await Promise.all([params, searchParams, getSite()]);
   const artist = await getArtist(slug);
   if (!artist) notFound();
   const chosen = artist.albums.find((a) => a.slug === event);

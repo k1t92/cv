@@ -3,7 +3,7 @@ import { recordEvent } from "@/lib/events";
 import { EXT } from "@/lib/images";
 import { allow } from "@/lib/rate-limit";
 import { clientKey } from "@/lib/request";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { downloadName } from "@/lib/slug";
 import { storage } from "@/lib/storage";
 
@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!a.download) return text("Downloads are not available for this photo.", 403);
   if (!(await allow(`dl:${clientKey(req.headers)}`, 200, 3600))) return text("Too many downloads, please try again later.", 429);
 
-  const s = await getSettings();
+  const s = await getSite();
   const name = downloadName([s.name, a.artistName, a.album.title, a.photo.title || a.photo.id.slice(0, 6)], EXT[a.photo.mime] ?? "jpg");
   await recordEvent({ type: "download", photoId: id });
   const direct = await storage().downloadUrl(a.photo.originalKey, name);

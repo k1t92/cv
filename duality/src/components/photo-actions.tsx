@@ -32,7 +32,7 @@ export function LikeButton({ photo, className = "" }: { photo: Photo; className?
         className={`${icon} ${liked ? "fill-[#ff3b2b]! stroke-[#ff3b2b]!" : ""} ${pop ? "heart-pop" : ""}`}>
         <path d="M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5c0 6.3-8.5 11.2-8.5 11.2Z" strokeLinejoin="round" />
       </svg>
-      <span>{count}</span>
+      {count > 0 && <span>{count}</span>}
     </button>
   );
 }

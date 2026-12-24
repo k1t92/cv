@@ -1,6 +1,7 @@
 import "server-only";
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { albums, artists, db, photos, type AlbumKind } from "@/db";
+import type { FeaturedItem } from "@/components/admin/featured";
 import type { Item } from "@/components/admin/list";
 import { formatDate } from "./format";
 
@@ -35,4 +36,17 @@ const GROUP: Record<AlbumKind, string> = { event: "", work: "Другие раб
 export async function albumOptions() {
   const rows = await db.select({ id: albums.id, title: albums.title, kind: albums.kind, artist: artists.name }).from(albums).leftJoin(artists, eq(artists.id, albums.artistId)).orderBy(albums.kind, artists.position, albums.position);
   return rows.map((r) => ({ id: r.id, label: `${r.artist ?? GROUP[r.kind]} / ${r.title}` }));
+}
+
+/** Every photo that may appear in Selected Works; hidden ones are marked so it is clear why they do not show. */
+export async function featuredItems() {
+  const rows = await db.select({
+    id: photos.id, version: photos.version, title: photos.title, name: photos.originalName, kind: albums.kind, albumId: albums.id, album: albums.title, artist: artists.name,
+    featured: photos.featured, shown: sql<boolean>`${photos.published} and ${albums.published} and coalesce(${artists.published}, true)`,
+  }).from(photos).innerJoin(albums, eq(albums.id, photos.albumId)).leftJoin(artists, eq(artists.id, albums.artistId))
+    .where(ne(albums.kind, "private")).orderBy(asc(photos.featuredPosition), asc(albums.position), asc(photos.position), asc(photos.id));
+  return rows.map((r) => ({
+    model: r.kind === "modeling" || r.kind === "digitals", featured: r.featured,
+    item: { id: r.id, title: r.title || r.name, owner: r.artist ? `${r.artist} / ${r.album}` : r.album, href: `/admin/albums/${r.albumId}`, image: thumb(r)!, shown: r.shown } satisfies FeaturedItem,
+  }));
 }

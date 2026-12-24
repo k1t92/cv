@@ -69,14 +69,9 @@
 
   /* Masonry that keeps the order set in the admin panel. Row unit = 1/300 of the container width. */
   .masonry-box { container-type: inline-size; }
-  .masonry { display: grid; grid-auto-flow: row dense; grid-auto-rows: calc(100cqw / 300); grid-template-columns: repeat(2, 1fr); margin: calc(var(--gap) / -2); }
-  .masonry > * { padding: calc(var(--gap) / 2); grid-row: span var(--s2); }
-  .masonry > .wide { grid-column: span 2; grid-row: span var(--w2); }
-  @media (min-width: 60rem) {
-    .masonry { grid-template-columns: repeat(3, 1fr); }
-    .masonry > * { grid-row: span var(--s3); }
-    .masonry > .wide { grid-row: span var(--w3); }
-  }
+  .masonry { display: grid; grid-auto-rows: calc(100cqw / 300); grid-template-columns: repeat(6, 1fr); margin: calc(var(--gap) / -2); }
+  .masonry > * { padding: calc(var(--gap) / 2); grid-column: var(--c); grid-row: var(--r); }
+  @media (min-width: 60rem) { .masonry > * { grid-column: var(--cd); grid-row: var(--rd); } }
 
   .reveal { opacity: 0; transform: translateY(1.5rem); transition: opacity .9s, transform 1.1s cubic-bezier(.16,.84,.3,1); }
   .reveal.in, .no-js .reveal { opacity: 1; transform: none; }
@@ -84,7 +79,8 @@
 
 /* ── The Gate ─────────────────────────────────────────────── */
 .gate { --seam: 50%; position: relative; height: 100svh; min-height: 34rem; overflow: hidden; background: linear-gradient(90deg, #0a0809 50%, #ededeb 50%); }
-.gate canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gate canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s; }
+.gate canvas.on { opacity: 1; }
 .gate-doors { position: absolute; inset: 0 0 clamp(9rem, 21svh, 13rem); display: grid; grid-template-columns: 1fr 1fr; align-items: end; justify-items: center; }
 .door { position: relative; display: block; width: min(25vw, 23rem, 50svh); height: min(68svh, 44rem); border-radius: 99rem; perspective: 1100px; transition: transform 1s cubic-bezier(.16,.84,.3,1); outline-offset: 10px; }
 .door-in { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; isolation: isolate; perspective: 1100px; }
@@ -116,7 +112,8 @@
   .door { width: min(82vw, 34rem); height: min(29svh, 17rem); }
   .door-hell { translate: 0 -1.1rem; } .door-heaven { translate: 0 .4rem; }
   .gate-word { font-size: calc(min(50vw, 21rem) * var(--fit)); }
-  .gate-name { inset: 0; display: grid; place-content: center; padding-top: 3.1rem; }
+  /* The seam runs between the name and the two professions, never through the letters. */
+  .gate-name { inset: 0; display: grid; place-content: center; padding-top: .75rem; }
   .gate-name.ink { clip-path: inset(50% 0 0 0); } .gate-name.pale { clip-path: inset(0 0 50% 0); }
 }
 @media (hover: none) { .door:hover:not(.open) .leaf-l, .door:hover:not(.open) .leaf-r { transform: none; } }

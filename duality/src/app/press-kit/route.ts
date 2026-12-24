@@ -1,9 +1,9 @@
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { downloadName } from "@/lib/slug";
 import { storage } from "@/lib/storage";
 
 export async function GET() {
-  const s = await getSettings();
+  const s = await getSite();
   if (!s.mediaKit) return new Response("Not found", { status: 404 });
   const name = downloadName([s.name, s.surname, "media-kit"], "pdf");
   const direct = await storage().downloadUrl(s.mediaKit.key, name);

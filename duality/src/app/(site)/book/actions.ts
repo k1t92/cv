@@ -1,10 +1,11 @@
 "use server";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { bookingAttachments, bookingRequests, db } from "@/db";
+import { after } from "next/server";
 import { bookingSchema, isRole, MAX_FILES, ROLES } from "@/lib/booking";
 import { unsign } from "@/lib/crypto";
 import { siteUrl } from "@/lib/env";
-import { sendMail } from "@/lib/mail";
+import { bookingInbox, sendMail } from "@/lib/mail";
 import { allow } from "@/lib/rate-limit";
 import { currentClientKey } from "@/lib/request";
 
@@ -37,15 +38,17 @@ export async function submitBooking(_: BookingState, form: FormData): Promise<Bo
     ? await db.update(bookingAttachments).set({ bookingId: booking.id }).where(and(inArray(bookingAttachments.id, files), isNull(bookingAttachments.bookingId))).returning()
     : [];
 
-  // Saved first, mailed second: a mail outage never loses a request.
-  const emailStatus = await sendMail({
-    to: process.env.BOOKING_TO ?? "", replyTo: email, subject: `Booking request (${ROLES[role].label}): ${name}${company ? `, ${company}` : ""}`,
-    text: [
-      `Book me as: ${ROLES[role].label}`, `Name: ${name}`, company && `Company: ${company}`, `Email: ${email}`,
-      ...Object.entries(details).map(([k, v]) => `${k}: ${v}`), "", message, "",
-      attached.length && `Attachments (${attached.length}) are in the admin panel.`, `${siteUrl()}/admin/bookings`,
-    ].filter((l) => l !== "" ? !!l : true).join("\n"),
+  // Saved first, mailed after the visitor has the answer: a slow or broken mail server neither loses a request nor keeps anyone waiting.
+  after(async () => {
+    const emailStatus = await sendMail({
+      to: bookingInbox(), replyTo: email, subject: `Booking request (${ROLES[role].label}): ${name}${company ? `, ${company}` : ""}`,
+      text: [
+        `Book me as: ${ROLES[role].label}`, `Name: ${name}`, company && `Company: ${company}`, `Email: ${email}`,
+        ...Object.entries(details).map(([k, v]) => `${k}: ${v}`), "", message, "",
+        attached.length && `Attachments (${attached.length}) are in the admin panel.`, `${siteUrl()}/admin/bookings`,
+      ].filter((l) => l !== "" ? !!l : true).join("\n"),
+    });
+    await db.update(bookingRequests).set({ emailStatus }).where(eq(bookingRequests.id, booking.id));
   });
-  await db.update(bookingRequests).set({ emailStatus }).where(eq(bookingRequests.id, booking.id));
   return { status: "sent", name: name.split(" ")[0] };
 }

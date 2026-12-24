@@ -13,6 +13,8 @@ const live = and(
 )!;
 const kindsOf = (w: World) => inArray(albums.kind, w === "photography" ? PHOTO_KINDS : MODEL_KINDS);
 
+export const FEATURED_LIMIT = 24;
+
 type Row = Omit<Photo, "world" | "downloadable"> & { allowDownload: boolean; albumAllowDownload: boolean };
 
 export async function selectPhotos(where: SQL, order: SQL[] = [asc(photos.position), asc(photos.createdAt)], limit = 5000): Promise<Row[]> {
@@ -101,7 +103,7 @@ export const getAlbum = cached("album", async (kind: "work" | "modeling", slug: 
 });
 
 export const getFeatured = cached("featured", (world: World) =>
-  publicPhotos(and(kindsOf(world), eq(photos.featured, true))!, [asc(albums.position), asc(photos.position)], 24));
+  publicPhotos(and(kindsOf(world), eq(photos.featured, true))!, [asc(photos.featuredPosition), asc(albums.position), asc(photos.position), asc(photos.id)], FEATURED_LIMIT));
 
 /** Chosen hero photo, or the first featured / first available one. */
 export const getHero = cached("hero", async (world: World, id: string | null): Promise<Photo | null> => {
@@ -109,7 +111,7 @@ export const getHero = cached("hero", async (world: World, id: string | null): P
     const [chosen] = await publicPhotos(eq(photos.id, id));
     if (chosen) return chosen;
   }
-  return (await publicPhotos(kindsOf(world), [desc(photos.featured), asc(photos.position)], 1))[0] ?? null;
+  return (await publicPhotos(kindsOf(world), [desc(photos.featured), asc(photos.featuredPosition), asc(photos.position)], 1))[0] ?? null;
 });
 
 /** Keeps the order of `ids` and silently drops anything hidden or deleted. */

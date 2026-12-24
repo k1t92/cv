@@ -1,5 +1,5 @@
 import type { Album, World as W } from "@/lib/types";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { formatDate } from "@/lib/format";
 import { Footer } from "./footer";
 import { Masonry } from "./gallery";
@@ -7,7 +7,7 @@ import { Header } from "./header";
 import { World } from "./world";
 
 export async function AlbumPage({ album, world, nav }: { album: Album; world: W; nav?: React.ReactNode }) {
-  const s = await getSettings();
+  const s = await getSite();
   return (
     <World world={world}>
       <Header world={world} name={s.name} />
@@ -18,6 +18,7 @@ export async function AlbumPage({ album, world, nav }: { album: Album; world: W;
           <p className="meta">{[formatDate(album.date), album.place].filter(Boolean).join(", ")}</p>
           {nav}
         </div>
+        {!album.photos.length && <p className="lead text-dim">The first photographs are on their way.</p>}
         <Masonry photos={album.photos} gap={world === "photography" ? "8px" : "clamp(12px, 2.4vw, 36px)"} />
       </main>
       <Footer world={world} />

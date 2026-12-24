@@ -2,12 +2,12 @@ import { Gate } from "@/components/gate";
 import { mediaUrl } from "@/components/picture";
 import { getHero } from "@/lib/content";
 import { siteUrl } from "@/lib/env";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { fullName } from "@/lib/settings-schema";
 import { headers } from "next/headers";
 
 export default async function Page() {
-  const s = await getSettings();
+  const s = await getSite();
   const [hell, heaven, h] = await Promise.all([getHero("photography", s.photoHero), getHero("modeling", s.modelHero), headers()]);
   const person = {
     "@context": "https://schema.org", "@type": "Person", name: fullName(s), url: siteUrl(),

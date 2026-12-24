@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { getSettings } from "@/lib/settings";
+import { getSite } from "@/lib/settings";
 import { fullName } from "@/lib/settings-schema";
 
 export const alt = "Photographer and model";
@@ -8,7 +8,7 @@ export const contentType = "image/png";
 export const dynamic = "force-dynamic";
 
 export default async function Image() {
-  const s = await getSettings();
+  const s = await getSite();
   const half = (bg: string, fg: string, door: string, word: string, sub: string) => (
     <div style={{ width: 600, height: 630, background: bg, color: fg, display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 50 }}>
       <div style={{ width: 270, height: 420, borderRadius: 135, background: door, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>

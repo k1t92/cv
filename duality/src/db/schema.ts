@@ -88,6 +88,7 @@ export const photos = pgTable("photos", {
   position: integer("position").notNull().default(0),
   published: boolean("published").notNull().default(true),
   featured: boolean("featured").notNull().default(false),
+  featuredPosition: integer("featured_position").notNull().default(0),
   allowDownload: boolean("allow_download").notNull().default(false),
   originalKey: text("original_key").notNull(),
   originalName: text("original_name").notNull(),
