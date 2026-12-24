@@ -46,7 +46,7 @@ export function useAct() {
 export { button, danger, input, quiet } from "./styles";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return <label className="block"><span className="mb-1.5 block font-medium">{label}</span>{children}{hint && <span className="mt-1 block text-sm text-dim">{hint}</span>}</label>;
+  return <label className="block min-w-0"><span className="mb-1.5 block font-medium">{label}</span>{children}{hint && <span className="mt-1 block text-sm text-dim">{hint}</span>}</label>;
 }
 export function Switch({ label, hint, checked, onChange, disabled }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (

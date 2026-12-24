@@ -139,3 +139,7 @@ html.has-cursor [data-cursor-zone], html.has-cursor [data-cursor-zone] :is(a, bu
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* iOS gives date fields their own fixed width, which pushes them past the edge of the screen. */
+input[type="date"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
