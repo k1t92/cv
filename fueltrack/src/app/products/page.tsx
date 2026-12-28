@@ -1,13 +1,19 @@
 "use client";
 
-import { Plus, Search, Star } from "lucide-react";
+import { FileUp, Globe, Plus, Search, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useApp } from "@/components/app-provider";
+import { DishSheet } from "@/components/dish-sheet";
+import { ImportSheet } from "@/components/import-sheet";
+import { LoadLibraryButton } from "@/components/library";
+import { OffSearchSheet, offToForm } from "@/components/off-search-sheet";
 import { ProductSheet } from "@/components/product-sheet";
+import type { ProductForm } from "@/lib/product-schema";
+import { dishTotals } from "@/lib/dishes";
 import { Button, Empty, Input, Select, SourceBadge, cx, fmt } from "@/components/ui";
-import { updateProduct } from "@/lib/db";
-import { BASIS, CATEGORIES, SOURCES } from "@/lib/labels";
-import type { Category, Product, Source } from "@/lib/types";
+import { setDishFavorite, updateProduct } from "@/lib/db";
+import { BASIS, CATEGORIES, MEAL_KINDS, SOURCES } from "@/lib/labels";
+import type { Category, Dish, Product, Source } from "@/lib/types";
 
 export default function ProductsPage() {
   const { products, reloadProducts, toast } = useApp();
@@ -17,6 +23,10 @@ export default function ProductsPage() {
   const [store, setStore] = useState("");
   const [source, setSource] = useState<Source | "">("");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
+  const [prefill, setPrefill] = useState<Partial<ProductForm> | undefined>();
+  const [offOpen, setOffOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [tab, setTab] = useState<"products" | "dishes">("products");
 
   const brands = useMemo(() => [...new Set(products.map((p) => p.brand).filter(Boolean) as string[])].sort(), [products]);
   const stores = useMemo(() => [...new Set(products.map((p) => p.store).filter(Boolean) as string[])].sort(), [products]);
@@ -48,11 +58,27 @@ export default function ProductsPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold md:text-2xl">Продукты</h1>
-          <p className="text-sm text-muted">{products.length} в базе · значения на 100 g</p>
+          <h1 className="text-xl font-semibold md:text-2xl">Продукты и блюда</h1>
+          <p className="text-sm text-muted">{products.length} продуктов · значения на 100 g</p>
         </div>
-        <Button variant="primary" onClick={() => setEditing("new")}><Plus size={18} /> Новый продукт</Button>
+        {tab === "products" && (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setImportOpen(true)}><FileUp size={16} /> Из файла</Button>
+            <Button onClick={() => setOffOpen(true)}><Globe size={16} /> Open Food Facts</Button>
+            <Button variant="primary" onClick={() => { setPrefill(undefined); setEditing("new"); }}><Plus size={18} /> Новый продукт</Button>
+          </div>
+        )}
       </header>
+
+      <div className="flex gap-1 self-start rounded-xl bg-surface-2 p-1 text-sm" role="tablist">
+        {(["products", "dishes"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("h-9 rounded-lg px-4", tab === t ? "bg-surface font-medium shadow-sm" : "text-muted")}>
+            {t === "products" ? "Продукты" : "Блюда"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "dishes" ? <DishesTab /> : (<>
 
       <div className="flex flex-col gap-2 md:flex-row">
         <div className="relative md:flex-1">
@@ -81,8 +107,16 @@ export default function ProductsPage() {
 
       {products.length === 0 ? (
         <Empty title="База продуктов пуста">
-          Добавляйте продукты с реальных этикеток: значения на 100 g, бренд и магазин.<br />
-          Приложение не подставляет готовые цифры — только то, что ввели вы.
+          <div className="flex flex-col items-center gap-3">
+            <p>
+              Загрузите справочник: базовые продукты из открытой таблицы USDA (статус Estimated, у каждого указан номер записи)
+              и блюда-шаблоны. Брендовые продукты ищите в Open Food Facts или переписывайте с этикетки.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <LoadLibraryButton />
+              <Button onClick={() => setImportOpen(true)}><FileUp size={16} /> Импорт из файла</Button>
+            </div>
+          </div>
         </Empty>
       ) : list.length === 0 ? (
         <Empty title="Ничего не найдено">
@@ -155,8 +189,83 @@ export default function ProductsPage() {
         </>
       )}
 
-      {editing && <ProductSheet product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      </>)}
+
+      {editing && <ProductSheet product={editing === "new" ? null : editing} prefill={prefill} onClose={() => setEditing(null)} />}
+      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} />}
+      {offOpen && (
+        <OffSearchSheet
+          onClose={() => setOffOpen(false)}
+          onPick={(p) => {
+            const dup = products.find((x) => x.barcode && x.barcode === p.code);
+            setOffOpen(false);
+            if (dup) {
+              toast("Этот продукт уже есть в базе");
+              setEditing(dup);
+              return;
+            }
+            setPrefill(offToForm(p));
+            setEditing("new");
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function DishesTab() {
+  const { dishes, products, reloadDishes, toast } = useApp();
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const [editing, setEditing] = useState<Dish | "new" | null>(null);
+  const sorted = useMemo(() => [...dishes].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name)), [dishes]);
+
+  async function fav(d: Dish) {
+    try {
+      await setDishFavorite(d.id, !d.favorite);
+      await reloadDishes();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }
+
+  return (
+    <>
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={() => setEditing("new")} disabled={!products.length}><Plus size={18} /> Новое блюдо</Button>
+      </div>
+      {dishes.length === 0 ? (
+        <Empty title="Блюд пока нет">
+          <div className="flex flex-col items-center gap-3">
+            <p>Блюдо — это набор продуктов с граммовками по умолчанию. При записи еды выбираете блюдо и при необходимости правите граммы.</p>
+            <LoadLibraryButton />
+          </div>
+        </Empty>
+      ) : (
+        <ul className="grid gap-2 md:grid-cols-2">
+          {sorted.map((d) => {
+            const t = dishTotals(d, byId);
+            return (
+              <li key={d.id} className="flex items-start gap-2 rounded-2xl border border-border bg-surface p-3">
+                <button onClick={() => fav(d)} aria-label={d.favorite ? "Убрать из избранного" : "В избранное"} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-surface-2">
+                  <Star size={16} className={cx(d.favorite ? "fill-warn text-warn" : "text-muted")} />
+                </button>
+                <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(d)}>
+                  <span className="block font-medium">{d.name}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {d.kind ? `${MEAL_KINDS[d.kind]} · ` : ""}
+                    {d.dish_items.map((i) => byId.get(i.product_id)?.name_pl.split(",")[0]).filter(Boolean).join(", ")}
+                  </span>
+                  <span className="tabular mt-1 block text-xs">
+                    <b>{fmt(t.kcal)} kcal</b> · Б {fmt(t.protein)} · Ж {fmt(t.fat)} · У {fmt(t.carbs)} · {fmt(t.grams)} g
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {editing && <DishSheet dish={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+    </>
   );
 }
 

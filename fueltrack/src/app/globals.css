@@ -91,6 +91,9 @@ input, select, textarea { font-size: 16px; } /* iOS не зумит поля о�
 .tabular { font-variant-numeric: tabular-nums; }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
+/* Отступ сверху: зона статус-бара + запас, чтобы заголовок не попадал под размытие iOS у края экрана. */
+.pt-top { padding-top: calc(env(safe-area-inset-top) + 2.25rem); }
+@media (min-width: 768px) { .pt-top { padding-top: calc(env(safe-area-inset-top) + 2rem); } }
 
 @keyframes ft-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes ft-fade-in { from { opacity: 0; } to { opacity: 1; } }

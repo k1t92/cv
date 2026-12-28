@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "./supabase";
-import type { Meal, MealItem, MealKind, Product, Settings } from "./types";
+import type { Dish, DishItem, Meal, MealItem, MealKind, Product, Settings } from "./types";
 
 /** Ошибка, понятная пользователю. */
 export class DbError extends Error {}
@@ -60,7 +60,7 @@ export async function saveSettings(patch: Partial<Omit<Settings, "user_id">>): P
 }
 
 // ───────────── products
-export type ProductInput = Omit<Product, "id" | "user_id" | "created_at" | "updated_at">;
+export type ProductInput = Omit<Product, "id" | "user_id" | "created_at" | "updated_at" | "seed_key"> & { seed_key?: string | null };
 
 export async function listProducts(): Promise<Product[]> {
   const rows = check(await supabase().from("products").select("*").order("name_pl"));
@@ -152,6 +152,102 @@ export async function recentProductIds(limit = 8): Promise<string[]> {
   return [...new Set(rows.map((r) => r.product_id))].slice(0, limit);
 }
 
+// ───────────── dishes (шаблоны блюд)
+function normDish(d: Dish): Dish {
+  return {
+    ...d,
+    dish_items: (d.dish_items ?? []).map((i) => ({ ...i, grams: Number(i.grams) })).sort((a, b) => a.position - b.position),
+  };
+}
+
+export async function listDishes(): Promise<Dish[]> {
+  const rows = check(await supabase().from("dishes").select("*, dish_items(*)").order("name"));
+  return (rows as Dish[]).map(normDish);
+}
+
+export interface DishInput {
+  name: string;
+  kind: MealKind | null;
+  note?: string | null;
+  favorite?: boolean;
+  items: { product_id: string; grams: number }[];
+}
+
+async function writeDishItems(dishId: string, items: DishInput["items"]) {
+  await addDishItems(items.map((it, i) => ({ dish_id: dishId, product_id: it.product_id, grams: it.grams, position: i })));
+}
+async function addDishItems(rows: Omit<DishItem, "id">[]) {
+  if (rows.length) check(await supabase().from("dish_items").insert(rows));
+}
+
+export async function createDish(d: DishInput): Promise<void> {
+  const row = check(await supabase().from("dishes").insert({ name: d.name, kind: d.kind, note: d.note ?? null, favorite: d.favorite ?? false }).select("id").single());
+  await writeDishItems(row.id, d.items);
+}
+
+/** Сохранить блюдо: шапка обновляется, состав заменяется целиком. */
+export async function updateDish(id: string, d: DishInput): Promise<void> {
+  const db = supabase();
+  check(await db.from("dishes").update({ name: d.name, kind: d.kind, note: d.note ?? null, favorite: d.favorite ?? false }).eq("id", id));
+  check(await db.from("dish_items").delete().eq("dish_id", id));
+  await writeDishItems(id, d.items);
+}
+
+export async function setDishFavorite(id: string, favorite: boolean): Promise<void> {
+  check(await supabase().from("dishes").update({ favorite }).eq("id", id));
+}
+
+export async function deleteDish(id: string): Promise<void> {
+  check(await supabase().from("dishes").delete().eq("id", id));
+}
+
+// ───────────── справочник (USDA + блюда-шаблоны)
+export interface SeedProduct {
+  seed_key: string;
+  name_pl: string;
+  category: Product["category"];
+  nutrition_basis: Product["nutrition_basis"];
+  kcal: number | null; protein: number | null; fat: number | null; carbs: number | null;
+  sugars: number | null; fiber: number | null;
+  source_note: string;
+}
+export interface SeedDishDef { key: string; name: string; kind: MealKind; items: [string, number][] }
+
+/**
+ * Загружает справочник в аккаунт. Повторный запуск ничего не дублирует (уникальный seed_key)
+ * и не трогает уже отредактированные продукты.
+ */
+export async function loadLibrary(products: SeedProduct[], dishes: SeedDishDef[]): Promise<{ products: number; dishes: number }> {
+  const db = supabase();
+  const before = check(await db.from("products").select("seed_key").not("seed_key", "is", null)) as { seed_key: string }[];
+  const have = new Set(before.map((r) => r.seed_key));
+  const newProducts = products.filter((p) => !have.has(p.seed_key)).map((p) => ({ ...p, source: "estimated" as const }));
+  if (newProducts.length) check(await db.from("products").upsert(newProducts, { onConflict: "user_id,seed_key", ignoreDuplicates: true }));
+
+  const all = check(await db.from("products").select("id, seed_key").not("seed_key", "is", null)) as { id: string; seed_key: string }[];
+  const idByKey = new Map(all.map((r) => [r.seed_key, r.id]));
+  const existingDishes = check(await db.from("dishes").select("seed_key").not("seed_key", "is", null)) as { seed_key: string }[];
+  const haveDish = new Set(existingDishes.map((r) => r.seed_key));
+  let dishCount = 0;
+  for (const d of dishes) {
+    const seed_key = `fueltrack:${d.key}`;
+    if (haveDish.has(seed_key)) continue;
+    const items = d.items.map(([ndb, grams]) => ({ product_id: idByKey.get(`usda-sr28:${ndb}`), grams }));
+    if (items.some((i) => !i.product_id)) continue; // продукт из справочника удалён пользователем — блюдо пропускаем
+    const row = check(await db.from("dishes").insert({ name: d.name, kind: d.kind, seed_key }).select("id").single());
+    await writeDishItems(row.id, items as DishInput["items"]);
+    dishCount++;
+  }
+  return { products: newProducts.length, dishes: dishCount };
+}
+
+/** Удалить все продукты справочника USDA (и блюда, где они используются). Записи в дневнике остаются. */
+export async function removeLibrary(): Promise<void> {
+  const db = supabase();
+  check(await db.from("dishes").delete().like("seed_key", "fueltrack:%"));
+  check(await db.from("products").delete().like("seed_key", "usda-sr28:%"));
+}
+
 // ───────────── export / import
 export interface Backup {
   app: "FuelTrack";
@@ -161,15 +257,19 @@ export interface Backup {
   products: Product[];
   meals: Omit<Meal, "meal_items">[];
   meal_items: MealItem[];
+  dishes?: Omit<Dish, "dish_items">[];
+  dish_items?: DishItem[];
 }
 
 export async function exportAll(): Promise<Backup> {
   const db = supabase();
-  const [settings, products, meals, items] = await Promise.all([
+  const [settings, products, meals, items, dishes, dishItems] = await Promise.all([
     db.from("settings").select("*").maybeSingle(),
     db.from("products").select("*").order("created_at"),
     db.from("meals").select("*").order("eaten_on"),
     db.from("meal_items").select("*").order("created_at"),
+    db.from("dishes").select("*").order("created_at"),
+    db.from("dish_items").select("*").order("created_at"),
   ]);
   return {
     app: "FuelTrack", version: 1, exported_at: new Date().toISOString(),
@@ -177,6 +277,8 @@ export async function exportAll(): Promise<Backup> {
     products: check(products) as Product[],
     meals: check(meals) as Meal[],
     meal_items: check(items) as MealItem[],
+    dishes: check(dishes) as Dish[],
+    dish_items: check(dishItems) as DishItem[],
   };
 }
 
@@ -200,5 +302,18 @@ export async function importAll(b: Backup): Promise<{ products: number; meals: n
   if (b.products.length) check(await db.from("products").upsert(strip(b.products)));
   if (b.meals.length) check(await db.from("meals").upsert(strip(b.meals)));
   if (b.meal_items.length) check(await db.from("meal_items").upsert(strip(b.meal_items)));
+  if (b.dishes?.length) check(await db.from("dishes").upsert(strip(b.dishes)));
+  if (b.dish_items?.length) check(await db.from("dish_items").upsert(strip(b.dish_items)));
   return { products: b.products.length, meals: b.meals.length, items: b.meal_items.length };
+}
+
+/** Массовое добавление продуктов (импорт из файла), пачками по 200. */
+export async function createProducts(list: ProductInput[]): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < list.length; i += 200) {
+    const chunk = list.slice(i, i + 200);
+    check(await supabase().from("products").insert(chunk));
+    n += chunk.length;
+  }
+  return n;
 }

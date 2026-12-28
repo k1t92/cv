@@ -43,8 +43,28 @@ export interface Product extends Per100 {
   source: Source;
   source_note: string | null;
   favorite: boolean;
+  seed_key: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface DishItem {
+  id: string;
+  dish_id: string;
+  product_id: string;
+  grams: number;
+  position: number;
+}
+
+export interface Dish {
+  id: string;
+  name: string;
+  kind: MealKind | null;
+  note: string | null;
+  favorite: boolean;
+  seed_key: string | null;
+  created_at: string;
+  dish_items: DishItem[];
 }
 
 export interface MealItem {
