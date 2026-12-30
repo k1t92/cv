@@ -1,0 +1,83 @@
+const { chromium, devices } = require('playwright');
+// Сценарий: старт A → подходы → таймер → переход между экранами → перезагрузка → финиш → история/прогресс.
+// Запуск: npm run build && npx vite preview --port 4317 &, затем node scripts/e2e.cjs <папка_для_скриншотов>
+const SP = process.argv[2] || '.';
+const BASE = process.env.BASE || 'http://localhost:4317';
+require('fs').mkdirSync(SP + '/shots', { recursive: true });
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  const shot = (n) => p.screenshot({ path: `${SP}/shots/${n}.png`, fullPage: true });
+  await p.goto(BASE + '/');
+  await p.waitForSelector('text=START WORKOUT');
+  await shot('01-home');
+  await p.click('text=START WORKOUT');
+  await p.waitForSelector('text=Упражнение 1 из');
+  await p.waitForTimeout(500);
+  await shot('02-live');
+  // заполняем первый подход
+  const w = p.locator('input[aria-label="Вес"]').first();
+  await w.fill('60');
+  await p.locator('input[aria-label="Повторения"]').first().fill('8');
+  await p.locator('button[aria-label="Готово"]').first().click();
+  await p.waitForTimeout(400);
+  await shot('03-done-timer');
+  for (let i = 0; i < 2; i++) {
+    await p.locator('input[aria-label="Вес"]').nth(1).fill('60');
+    await p.locator('input[aria-label="Повторения"]').nth(1).fill('8');
+    await p.locator('button[aria-label="Готово"]').first().click();
+    await p.waitForTimeout(200);
+  }
+  await p.click('text=Далее');
+  await p.waitForTimeout(300);
+  await p.locator('input[aria-label="Вес"]').first().fill('22');
+  await p.locator('input[aria-label="Повторения"]').first().fill('10');
+  await p.locator('button[aria-label="Готово"]').first().click();
+  await p.waitForTimeout(300);
+  // переход на другой экран — таймер должен остаться
+  await p.click('nav >> text=Exercises');
+  await p.waitForTimeout(300);
+  await shot('04-exercises-with-timer');
+  await p.reload();
+  await p.waitForTimeout(800);
+  await shot('05-after-reload');
+  await p.click('nav >> text=Workout');
+  await p.waitForSelector('text=Упражнение 2 из');
+  await p.click('text=Finish');
+  await p.waitForTimeout(300);
+  await shot('06-finish');
+  await p.click('text=Сохранить тренировку');
+  await p.waitForURL(/history\//);
+  await p.waitForTimeout(400);
+  await shot('07-session');
+  await p.goto(BASE + '/#/');
+  await p.waitForTimeout(500);
+  await shot('08-home-after');
+  await p.goto(BASE + '/#/exercises/bench-press');
+  await p.waitForTimeout(800);
+  await shot('09-exercise');
+  await p.goto(BASE + '/#/plan');
+  await p.waitForTimeout(500);
+  await shot('10-plan');
+  await p.goto(BASE + '/#/progress');
+  await p.waitForTimeout(800);
+  await shot('11-progress');
+  await p.goto(BASE + '/#/progress?tab=overview');
+  await p.waitForTimeout(800);
+  await shot('12-overview');
+  await p.goto(BASE + '/#/body');
+  await p.waitForTimeout(500);
+  await shot('13-body');
+  await p.goto(BASE + '/#/settings');
+  await p.waitForTimeout(500);
+  await shot('14-settings');
+  await p.goto(BASE + '/#/plan/A');
+  await p.waitForTimeout(500);
+  await shot('15-planedit');
+  console.log('ERRORS:', errs.join('\n') || 'none');
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });
