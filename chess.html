@@ -97,9 +97,23 @@ textarea{width:100%;min-height:120px;resize:vertical;font:13px/1.4 ui-monospace,
 
 .progress{padding:0 16px 8px;font-size:12.5px;color:var(--muted)}
 .progress[hidden]{display:none}
-.pbar{height:3px;border-radius:2px;background:var(--surface-2);overflow:hidden;margin-bottom:5px}
-.pbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s var(--ease)}
+.pbar{position:relative;height:4px;border-radius:2px;background:var(--surface-2);overflow:hidden;margin-bottom:5px}
+.pbar i{position:absolute;left:0;top:0;height:100%;width:0;background:var(--accent);transition:width .4s var(--ease)}
+.pbar i.quick{opacity:.3}
 .progress.err{color:var(--blun)}
+.prow{display:flex;align-items:center;gap:6px;min-height:34px}
+.prow #progText{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.prow button,.prow select{font-size:12.5px;padding:6px 10px;border-radius:8px;min-height:32px}
+.pdepth{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pnow{font-size:12px;min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.draft{font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.sync{display:flex;align-items:center;gap:7px;padding:4px 16px 2px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sync i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.sync.s-ok i{background:#3aa757}.sync.s-err i{background:var(--blun)}.sync.s-err{color:var(--blun)}
+.sync.s-busy i{background:var(--accent);animation:syncpulse 1s ease-in-out infinite}
+@keyframes syncpulse{50%{opacity:.25}}
+.games li.fresh{animation:freshgame 6s ease-out}
+@keyframes freshgame{0%,40%{background:color-mix(in srgb,var(--accent) 22%,transparent)}100%{background:transparent}}
 
 .banner{margin:0 12px 10px;padding:12px 14px;border-radius:16px;background:var(--surface);animation:fadeUp .25s var(--ease)}
 .banner .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -222,8 +236,9 @@ select{font:inherit;color:var(--text);background:var(--surface-2);border:0;borde
   </header>
   <div class="nickRow">
     <input id="nick" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ник на chess.com" placeholder="Ник на chess.com">
-    <button id="reloadBtn" class="icon" aria-label="Обновить"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+    <button id="reloadBtn" class="icon" aria-label="Синхронизировать сейчас" title="Синхронизировать сейчас"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
   </div>
+  <div id="sync" class="sync"><i></i><span id="syncText"></span></div>
   <div id="ccMsg" class="msg"></div>
   <ul id="ccGames" class="games"></ul>
   <button id="moreBtn" class="wide" hidden>Показать ещё</button>
@@ -251,7 +266,13 @@ select{font:inherit;color:var(--text);background:var(--surface-2);border:0;borde
     <div id="gameTitle" class="title"></div>
     <button id="flipBtn" class="ghost icon" aria-label="Перевернуть доску"><svg class="ico" viewBox="0 0 24 24"><path d="M7 20V4M4 7l3-3 3 3M17 4v16M14 17l3 3 3-3"/></svg></button>
   </header>
-  <div id="progress" class="progress"><div class="pbar"><i id="progBar"></i></div><span id="progText"></span></div>
+  <div id="progress" class="progress">
+    <div class="pbar"><i id="progQuick" class="quick"></i><i id="progBar"></i></div>
+    <div class="prow"><span id="progText"></span>
+      <label class="pdepth">глубина <select id="anDepth"></select></label>
+      <button id="anToggle">Стоп</button><button id="anRestart" hidden>Заново</button></div>
+    <div id="progNow" class="pnow"></div>
+  </div>
   <div id="banner" class="banner" hidden></div>
   <div class="evalbar"><i id="evalFill"></i></div>
   <div id="gameSlot"><div id="boardWrap" class="boardWrap" aria-label="Шахматная доска">
@@ -324,7 +345,8 @@ setTimeout(function(){
 }, 8000);
 </script>
 <script type="module">
-import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
+// Сначала копия рядом с сайтом (без лишнего соединения с CDN), при открытии файла с диска — CDN.
+const { Chess } = await import('./chess-lib.js').catch(() => import('https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js'));
 
 const DEFAULT_NICK = 'k1t92';
 const CC_CACHE = 'pgnReview.ccGames.v1';
@@ -347,6 +369,70 @@ const plural = (n, [one, few, many]) => {
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+
+// ---------- IndexedDB: все загруженные партии и оценки позиций
+// Если база недоступна (приватный режим), то же самое живёт в памяти до закрытия вкладки.
+const DB = {
+  mem: { games: new Map(), evals: new Map(), meta: new Map() },
+  open: null,
+  init() {
+    return this.open ??= new Promise(resolve => {
+      try {
+        const rq = indexedDB.open('chessReview', 1);
+        rq.onupgradeneeded = () => {
+          const db = rq.result;
+          db.createObjectStore('games', { keyPath: 'url' }).createIndex('nick', 'nick');
+          db.createObjectStore('evals', { keyPath: 'k' }).createIndex('t', 't');
+          db.createObjectStore('meta', { keyPath: 'k' });
+        };
+        rq.onsuccess = () => { rq.result.onversionchange = () => rq.result.close(); resolve(rq.result); };
+        rq.onerror = rq.onblocked = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  },
+  key: (st, v) => st === 'games' ? v.url : v.k,
+  async get(st, keys) {
+    const db = await this.init(), out = new Map();
+    if (!db) { for (const k of keys) if (this.mem[st].has(k)) out.set(k, this.mem[st].get(k)); return out; }
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(st), os = tx.objectStore(st);
+        for (const k of keys) { const r = os.get(k); r.onsuccess = () => { if (r.result) out.set(k, r.result); }; }
+        tx.oncomplete = tx.onerror = tx.onabort = () => resolve(out);
+      } catch { resolve(out); }
+    });
+  },
+  async put(st, rows) {
+    if (!rows.length) return;
+    const db = await this.init();
+    if (!db) { for (const r of rows) this.mem[st].set(this.key(st, r), r); return; }
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(st, 'readwrite'), os = tx.objectStore(st);
+        for (const r of rows) os.put(r);
+        tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+      } catch { resolve(); }
+    });
+  },
+  async gamesOf(nick) {
+    const db = await this.init();
+    if (!db) return [...this.mem.games.values()].filter(g => g.nick === nick);
+    return new Promise(resolve => {
+      try { const r = db.transaction('games').objectStore('games').index('nick').getAll(nick); r.onsuccess = () => resolve(r.result); r.onerror = () => resolve([]); }
+      catch { resolve([]); }
+    });
+  },
+  // оценок может накопиться много — оставляем последние max
+  async pruneEvals(max = 20000) {
+    const db = await this.init(); if (!db) return;
+    const os = db.transaction('evals', 'readwrite').objectStore('evals'), c = os.count();
+    c.onsuccess = () => {
+      let extra = c.result - max; if (extra <= 0) return;
+      const cur = os.index('t').openCursor();
+      cur.onsuccess = () => { const x = cur.result; if (x && extra-- > 0) { x.delete(); x.continue(); } };
+    };
+  },
 };
 
 // ---------- тема
@@ -406,30 +492,41 @@ function startWorker(make, options, onLine) {
 }
 class Engine {
   constructor(options = {}) {
-    this.queue = []; this.cur = null;
+    this.queue = []; this.cur = null; this.dead = false; this.mpv = 1;
     this.ready = (async () => {
       const errors = [];
       for (const make of engineSources()) {
-        try { this.w = await startWorker(make, options, line => this.onLine(line)); return; }
-        catch (e) { errors.push(e.message); }
+        try {
+          const w = await startWorker(make, options, line => this.onLine(line));
+          if (this.dead) { w.terminate(); throw new Error('остановлен'); }
+          this.w = w;
+          w.onerror = e => { e.preventDefault?.(); this.terminate(); }; // например, не хватило памяти на телефоне
+          return;
+        } catch (e) { errors.push(e.message); if (this.dead) break; }
       }
+      this.dead = true;
       throw new Error(errors.join('; '));
     })();
-    this.ready.catch(() => { for (const j of this.queue) j.resolve(null); this.queue = []; });
+    this.ready.catch(() => this.flush());
   }
+  flush() { for (const j of this.queue) j.resolve(null); this.queue = []; if (this.cur) { const j = this.cur; this.cur = null; j.resolve(null); } }
+  terminate() { this.dead = true; this.w?.terminate(); this.flush(); }
   send(cmd) { this.w.postMessage(cmd); }
   // go: например 'depth 16' или 'movetime 800'. Возвращает {type, n, pv, best, depth} с точки зрения стороны, которая ходит.
-  analyse(fen, go, { priority = false } = {}) {
+  // mpv — сколько линий считать; onDepth(d) вызывается, когда движок закончил очередную глубину.
+  analyse(fen, go, { priority = false, mpv = 1, onDepth = null } = {}) {
     return new Promise(resolve => {
-      const job = { fen, go, resolve, info: null };
+      if (this.dead) { resolve(null); return; }
+      const job = { fen, go, mpv, onDepth, resolve, info: null };
       if (priority) this.queue.unshift(job); else this.queue.push(job);
       this.pump();
     });
   }
   pump() {
     this.ready.then(() => {
-      if (this.cur || !this.queue.length) return;
+      if (this.dead || this.cur || !this.queue.length) return;
       const job = this.cur = this.queue.shift();
+      if (job.mpv !== this.mpv) { this.mpv = job.mpv; this.send('setoption name MultiPV value ' + job.mpv); }
       this.send('position fen ' + job.fen);
       this.send('go ' + job.go);
     }, () => {});
@@ -445,6 +542,7 @@ class Engine {
       if (mp && mp[1] !== '1') return;
       const d = / depth (\d+)/.exec(line);
       job.info = { type: sc[1], n: +sc[2], depth: d ? +d[1] : 0, pv: line.split(' pv ')[1].trim().split(/\s+/) };
+      job.onDepth?.(job.info.depth);
     } else if (line.startsWith('bestmove')) {
       const best = line.split(/\s+/)[1];
       this.cur = null;
@@ -459,10 +557,35 @@ class Engine {
   }
 }
 
-let engine = null;     // анализ
+// Сборка Stockfish однопоточная: GitHub Pages не отдаёт заголовки COOP/COEP, без которых SharedArrayBuffer
+// (а с ним и настоящие Threads) недоступен. Поэтому ядра загружаем иначе: несколько движков считают разные позиции.
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const POOL_MAX = (() => {
+  const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 8;
+  if (cores <= 2 || mem <= 2) return 1;
+  if (COARSE || mem <= 4) return 2;       // телефон: память и нагрев важнее
+  return Math.min(4, cores - 1);          // одно ядро — интерфейсу
+})();
+const HASH_MB = COARSE ? 16 : 32;
+let pool = [];         // анализ
 let playEngine = null; // игра против Stockfish
-// две линии: вторая нужна, чтобы понять, был ли ход единственным сильным («отличный ход»)
-const getEngine = () => engine || (engine = new Engine({ Hash: 32, MultiPV: 2 }));
+let poolTimer = 0;
+function getPool(n = POOL_MAX) {
+  clearTimeout(poolTimer);
+  pool = pool.filter(e => !e.dead);
+  while (pool.length < n) pool.push(new Engine({ Hash: HASH_MB }));
+  return pool;
+}
+const getEngine = () => { const e = getPool(1)[0]; releasePoolLater(); return e; };
+// движки занимают память (десятки МБ каждый) — отпускаем, когда минуту ничего не считают
+function releasePoolLater() {
+  clearTimeout(poolTimer);
+  poolTimer = setTimeout(() => {
+    if (S.analysing || pool.some(e => e.cur || e.queue.length)) { releasePoolLater(); return; }
+    for (const e of pool) e.terminate();
+    pool = [];
+  }, 60000);
+}
 
 // ---------- оценки
 // Оценка хранится с точки зрения белых в пешках; мат в N кодируется как ±(1000 − N).
@@ -472,8 +595,8 @@ function toEval(r, fen) {
   if (r.type === 'mate') { mate = r.n; v = r.n > 0 ? 1000 - r.n : -1000 - r.n; }
   else v = r.n / 100;
   if (black) { v = -v; if (mate !== null) mate = -mate; }
-  const e = { v, mate, best: r.best, pv: (r.pv || []).slice(0, PV_PLIES + 2), d: r.depth };
-  if (r.alt && r.alt.pv0) { const x = toEval({ type: r.alt.type, n: r.alt.n }, fen); e.alt = { v: x.v, mate: x.mate, best: r.alt.pv0 }; }
+  const e = { v, mate, best: r.best, pv: (r.pv || []).slice(0, PV_PLIES + 2), d: r.depth, ad: 0 };
+  if (r.alt && r.alt.pv0) { const x = toEval({ type: r.alt.type, n: r.alt.n }, fen); e.alt = { v: x.v, mate: x.mate, best: r.alt.pv0 }; e.ad = e.d; }
   return e;
 }
 function terminalEval(fen) {
@@ -593,7 +716,10 @@ function derive(g) {
   for (let k = 0; k < g.moves.length; k++) {
     const a = g.evals[k], b = g.evals[k + 1], mv = g.moves[k];
     if (!a || !b) { per.push(null); continue; }
-    const info = classify(g, k, a, b, mv, per[k - 1]);
+    // оценки неизменяемы, поэтому пересчитываем класс хода только когда изменилось что-то из его входных данных
+    const pc = per[k - 1]?.cls, bk = !!(BOOK && g.book[k]), memo = (g.memo ||= [])[k];
+    const info = memo && memo.a === a && memo.b === b && memo.pc === pc && memo.bk === bk ? memo.info : classify(g, k, a, b, mv, per[k - 1]);
+    if (memo?.info !== info) g.memo[k] = { a, b, pc, bk, info };
     per.push(info);
     counts[mv.color][info.cls] = (counts[mv.color][info.cls] || 0) + 1;
     acc[mv.color].push(moveAccuracy(info.drop));
@@ -601,7 +727,7 @@ function derive(g) {
       if (BAD.includes(info.cls)) missed.push(k);
     } else if (a.best && !info.isBest && info.loss >= 1) {
       // соперник мог взять мою фигуру (лучший ход — взятие), но сыграл другое
-      const m = tryMove(new Chess(g.fens[k]), a.best);
+      const m = info.reply !== undefined ? info.reply : (info.reply = tryMove(new Chess(g.fens[k]), a.best));
       if (m && m.captured) notTaken.push({ k, san: m.san, piece: m.captured, sq: m.to, loss: info.loss });
     }
   }
@@ -842,11 +968,19 @@ function explainMove(g, k, info) {
 }
 
 // ---------- сохранение
-function compactEval(e) { return e ? [Math.round(e.v * 100) / 100, e.mate, e.best, e.pv.join(' '), e.end || 0, ...(e.alt ? [Math.round(e.alt.v * 100) / 100, e.alt.mate, e.alt.best] : [])] : 0; }
-function expandEval(a) { return a ? { v: a[0], mate: a[1], best: a[2], pv: a[3] ? a[3].split(' ') : [], end: a[4] || undefined, alt: a.length > 5 ? { v: a[5], mate: a[6], best: a[7] } : undefined } : null; }
+// [v, mate, best, pv, end, alt.v, alt.mate, alt.best, глубина, глубина второй линии]
+const r2 = x => Math.round(x * 100) / 100;
+function compactEval(e) { return e ? [r2(e.v), e.mate, e.best, e.pv.join(' '), e.end || 0, ...(e.alt ? [r2(e.alt.v), e.alt.mate, e.alt.best] : [0, null, 0]), e.d || 0, e.ad || 0] : 0; }
+// в старых записях глубины нет — она одна на всю партию
+function expandEval(a, oldDepth = 0) {
+  if (!a) return null;
+  const alt = a[7] ? { v: a[5], mate: a[6], best: a[7] } : undefined, d = a.length > 8 ? a[8] : oldDepth;
+  return { v: a[0], mate: a[1], best: a[2], pv: a[3] ? a[3].split(' ') : [], end: a[4] || undefined, alt, d, ad: a.length > 8 ? a[9] : alt ? oldDepth : 0 };
+}
+const savedDone = sv => sv.done !== undefined ? sv.done : sv.ev.every(Boolean);
 function saveGame(g) {
   let list = store.get(STORE_KEY, []).filter(x => x.id !== g.id);
-  list.unshift({ id: g.id, src: g.src, fv: 2, t: Date.now(), pgn: g.pgn, my: g.my, colorPref: g.colorPref, depth: g.depth, h: pickHeaders(g.headers), ev: g.evals.map(compactEval) });
+  list.unshift({ id: g.id, src: g.src, fv: 3, done: isDone(g), t: Date.now(), pgn: g.pgn, my: g.my, colorPref: g.colorPref, depth: g.depth, h: pickHeaders(g.headers), ev: g.evals.map(compactEval) });
   list = list.slice(0, MAX_SAVED);
   while (list.length && !store.set(STORE_KEY, list)) list.pop(); // переполнение — выкидываем самые старые
 }
@@ -865,7 +999,7 @@ function renderRecent() {
   const list = store.get(STORE_KEY, []).filter(x => !x.src);
   $('recentWrap').hidden = !list.length;
   $('recent').innerHTML = list.map(x => {
-    const done = x.ev.every(Boolean);
+    const done = savedDone(x);
     const op = x.my === 'w' ? x.h.Black : x.h.White;
     const r = resultFor(x.h.Result, x.my);
     return `<li><button data-id="${esc(x.id)}"><span class="gres ${r}">${RES_LETTER[r]}</span>
@@ -937,11 +1071,12 @@ function openGame(pgnText, { saved = null, src = null } = {}) {
     if (colorPref === 'auto' && !detected) toast(`Ника ${nick()} нет в партии — считаю, что вы белые`);
     const depth = saved ? saved.depth : prefs.depth;
     const g = { ...parsed, src: src || (saved && saved.src) || null, pgn: pgnText.trim(), my, colorPref, depth, evals: new Array(parsed.fens.length).fill(null) };
-    // если партия уже разбиралась на такой же или большей глубине — берём сохранённые оценки
+    // партия уже разбиралась, пусть и не до конца — берём готовые оценки: досчитается только то, чему не хватает глубины
     const prevSaved = saved || store.get(STORE_KEY, []).find(x => x.id === g.id);
     // старые разборы (до оценки «отличный ход») пересчитываем: в них нет второй линии движка
-    if (prevSaved && prevSaved.fv >= 2 && prevSaved.ev.length === g.evals.length && prevSaved.depth >= depth) {
-      g.evals = prevSaved.ev.map(expandEval); g.depth = prevSaved.depth;
+    if (prevSaved && prevSaved.fv >= 2 && prevSaved.ev.length === g.evals.length) {
+      g.evals = prevSaved.ev.map(e => expandEval(e, prevSaved.depth));
+      if (savedDone(prevSaved)) g.depth = Math.max(depth, prevSaved.depth);
     }
     markBook(g);
     S.g = g; S.ply = 0; S.orient = my; S.sel = null;
@@ -970,8 +1105,10 @@ function renderTitle() {
 
 function stopAnalysis() {
   S.anToken++;
-  S.analysing = false;
-  if (engine) engine.stopAll();
+  if (S.analysing && S.g) saveGame(S.g);
+  S.analysing = false; S.an = null;
+  for (const e of pool) e.w && e.stopAll();
+  if (pool.length) releasePoolLater();
   releaseWakeLock();
 }
 
@@ -979,70 +1116,220 @@ let wakeLock = null;
 async function requestWakeLock() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; } }
 function releaseWakeLock() { try { wakeLock?.release(); } catch {} wakeLock = null; }
 
-async function runAnalysis(g) {
-  const token = ++S.anToken;
-  const total = g.fens.length;
-  if (g.evals.every(Boolean)) { S.analysing = false; renderProgress(); return; }
-  S.analysing = true;
-  S.anStart = performance.now(); S.anDoneAtStart = g.evals.filter(Boolean).length;
-  renderProgress('Загрузка движка…');
-  const eng = getEngine();
-  try { await eng.ready; }
+// ---------- анализ партии
+// 1) кэш: позиции, уже посчитанные этим же движком не мельче нужного, не считаем вовсе;
+// 2) быстрый проход QUICK всей партии двумя линиями — доли секунды, сразу есть график и черновые оценки;
+// 3) полная глубина одной линией, начиная с позиций вокруг ошибок и упущенной тактики;
+// 4) вторая линия на полной глубине — только там, где от неё зависит «отличный ход».
+// MultiPV 2 на всех позициях стоил бы в 2–3 раза больше времени.
+const QUICK = 10;
+const CRITICAL_PLUS = 2; // позиции вокруг ошибок считаем глубже заданного: время на это даёт отказ от второй линии
+const ENGINE_ID = SF.split('/').pop();
+const evKey = fen => ENGINE_ID + '|' + fen.split(' ').slice(0, 5).join(' '); // без номера хода; счётчик 50 ходов влияет на оценку
+const ALT_GAP = 0.15, ALT_SKIP = 0.07; // порог «отличного хода» и разрыв, ниже которого вторую линию не уточняем
+// нужна ли позиции k вторая линия на полной глубине (условия — те же, что в classify)
+function needsAlt(g, k) {
+  const a = g.evals[k], b = g.evals[k + 1], mv = g.moves[k];
+  if (!mv || !a || !b || a.end || a.ad >= g.depth || a.best !== mv.uci || !a.alt) return false;
+  if (BOOK && g.book[k]) return false;
+  const pm = g.moves[k - 1];
+  if (mv.captured && pm && pm.captured && pm.to === mv.to) return false;
+  const s = mv.color === 'w' ? 1 : -1;
+  return winChance(s * b.v) >= 0.3 && winChance(s * a.v) - winChance(s * a.alt.v) >= ALT_SKIP;
+}
+const deepEnough = (g, k) => { const e = g.evals[k]; return !!e && (!!e.end || e.d >= g.depth); };
+const isDone = g => g.evals.every((e, k) => deepEnough(g, k) && !needsAlt(g, k));
+// насколько позиция важна: рядом с ней потеряны шансы или лучший ход — взятие/мат, а сыграно другое
+function urgency(g, k) {
+  const wc = i => g.evals[i] ? winChance(g.evals[i].v) : null;
+  const swing = (i, j) => i < 0 || j >= g.evals.length || wc(i) === null || wc(j) === null ? 0 : Math.abs(wc(i) - wc(j));
+  let u = Math.max(swing(k - 1, k), swing(k, k + 1));
+  const e = g.evals[k], mv = g.moves[k];
+  if (e && mv && e.best && e.best !== mv.uci) {
+    if (e.mate) u = Math.max(u, 0.2);
+    else if (new RegExp('[pnbrqk]', 'i').test(pieceAt(g.fens[k], e.best.slice(2, 4)))) u += 0.03;
+  }
+  return u < 0.05 ? 0 : u; // спокойные позиции — в порядке партии
+}
+function pieceAt(fen, sq) {
+  let f = 0;
+  for (const c of fen.split(' ')[0].split('/')[8 - +sq[1]]) { if (/\d/.test(c)) f += +c; else { if (f === sq.charCodeAt(0) - 97) return c; f++; } if (f > sq.charCodeAt(0) - 97) return ''; }
+  return '';
+}
+
+async function runAnalysis(g, { fresh = false } = {}) {
+  const token = ++S.anToken, alive = () => token === S.anToken;
+  const total = g.fens.length, all = g.fens.map((_, k) => k);
+  if (isDone(g)) { S.analysing = false; S.an = null; renderProgress(); return; }
+  S.analysing = true; S.anPaused = false;
+  const an = S.an = { phase: 'cache', now: new Map(), start: 0, deep: 0, cached: 0 };
+  for (const k of all) if (!g.evals[k]) { const e = terminalEval(g.fens[k]); if (e) g.evals[k] = { ...e, d: 99, ad: 99 }; }
+  if (!fresh) {
+    const hit = await DB.get('evals', all.map(k => evKey(g.fens[k])));
+    if (!alive()) return;
+    for (const k of all) {
+      const row = hit.get(evKey(g.fens[k])); if (!row) continue;
+      const e = expandEval(row.e), old = g.evals[k];
+      // в кэше лежат только законченные расчёты; берём, если он не хуже нужного и лучше того, что есть
+      if (e.d >= g.depth && (!old || (!old.end && (old.d < g.depth || (old.ad < g.depth && e.ad >= g.depth))))) { g.evals[k] = e; an.cached++; }
+    }
+    if (an.cached) refresh();
+  }
+  if (isDone(g)) { finish(); return; }
+  an.phase = 'engine'; renderProgress();
+  const engines = getPool();
+  // не ждём весь пул: начинаем, как только готов первый движок
+  try { await Promise.any(engines.map(e => e.ready)); }
   catch (e) {
-    if (token !== S.anToken) return;
-    S.analysing = false; engine = null;
-    renderProgress('Движок не запустился: ' + e.message, true);
+    if (!alive()) return;
+    S.analysing = false; S.an = null; pool = [];
+    renderProgress('Движок не запустился: ' + (e.errors?.[0]?.message || e.message), true);
     return;
   }
-  if (token !== S.anToken) return;
+  if (!alive()) return;
   requestWakeLock();
-  eng.send('ucinewgame');
-  let sinceSave = 0;
-  for (let k = 0; k < total; k++) {
-    if (g.evals[k]) continue;
-    const fen = g.fens[k];
-    let e = terminalEval(fen);
-    if (!e) {
-      const r = await eng.analyse(fen, 'depth ' + g.depth);
-      if (token !== S.anToken) return;
-      if (!r || r.stopped) continue;
-      e = toEval(r, fen);
-    }
-    g.evals[k] = e;
-    if (++sinceSave >= 8) { saveGame(g); sinceSave = 0; }
-    scheduleRefresh();
-  }
-  if (token !== S.anToken) return;
-  S.analysing = false;
-  releaseWakeLock();
-  saveGame(g);
-  refresh();
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.analysing) requestWakeLock(); });
 
+  let lastSave = performance.now(), rows = [];
+  const flush = () => { DB.put('evals', rows); rows = []; saveGame(g); lastSave = performance.now(); };
+  const store1 = (k, e, keep) => {
+    g.evals[k] = e;
+    if (keep) rows.push({ k: evKey(g.fens[k]), t: Date.now(), e: compactEval(e) });
+    if (performance.now() - lastSave > 2000) flush();
+    scheduleRefresh();
+  };
+  // раздаёт задания движкам по одному: кто освободился, тот берёт следующее
+  const each = (list, job) => Promise.all(engines.map(async eng => {
+    try { await eng.ready; } catch { return; }
+    while (alive() && !eng.dead && list.length) {
+      const k = list.shift();
+      an.now.set(eng, { k, d: 0 });
+      const ok = await job(eng, k, d => { an.now.set(eng, { k, d }); scheduleProgress(); });
+      an.now.delete(eng);
+      if (!ok && eng.dead) list.unshift(k); // движок упал — позицию досчитает другой
+    }
+  }));
+
+  an.phase = 'quick';
+  await each(all.filter(k => !g.evals[k]), async (eng, k) => {
+    const r = await eng.analyse(g.fens[k], 'depth ' + QUICK, { mpv: 2 });
+    if (!alive() || !r) return false;
+    store1(k, toEval(r, g.fens[k]), false);
+    return true;
+  });
+  if (!alive()) return;
+
+  an.phase = 'deep'; an.start = performance.now();
+  const u = all.map(k => urgency(g, k));
+  await each(all.filter(k => !deepEnough(g, k)).sort((x, y) => u[y] - u[x] || x - y), async (eng, k, onDepth) => {
+    const goal = g.depth + (u[k] ? CRITICAL_PLUS : 0);
+    const r = await eng.analyse(g.fens[k], 'depth ' + goal, { onDepth });
+    if (!alive() || !r || r.stopped) return false;
+    const e = toEval(r, g.fens[k]), old = g.evals[k];
+    e.d = Math.max(e.d, g.depth); // движок сам закончил раньше: дальше считать нечего (мат, единственный ход)
+    if (old && old.alt && old.alt.best !== e.best) { e.alt = old.alt; e.ad = old.ad; }
+    else if (old && old.best && old.best !== e.best) { e.alt = { v: old.v, mate: old.mate, best: old.best }; e.ad = old.d; }
+    an.deep++;
+    store1(k, e, true);
+    return true;
+  });
+  if (!alive()) return;
+
+  an.phase = 'alt';
+  await each(all.filter(k => needsAlt(g, k)), async (eng, k, onDepth) => {
+    const e = g.evals[k];
+    const rest = new Chess(g.fens[k]).moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')).filter(m => m !== e.best);
+    if (!rest.length) { store1(k, { ...e, ad: g.depth }, true); return true; }
+    const r = await eng.analyse(g.fens[k], `depth ${g.depth} searchmoves ${rest.join(' ')}`, { onDepth });
+    if (!alive() || !r || r.stopped) return false;
+    const x = toEval(r, g.fens[k]);
+    store1(k, { ...e, alt: { v: x.v, mate: x.mate, best: x.best }, ad: g.depth }, true);
+    return true;
+  });
+  if (!alive()) return;
+  flush();
+  if (!isDone(g)) { // все движки упали на полпути
+    S.analysing = false; S.an = null; releaseWakeLock(); refresh();
+    renderProgress('Движок остановился: вероятно, не хватило памяти. Нажмите «Продолжить».', true);
+    return;
+  }
+  finish();
+  function finish() {
+    S.analysing = false; S.an = null;
+    releaseWakeLock(); releasePoolLater();
+    saveGame(g); refresh();
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { if (S.analysing) requestWakeLock(); }
+  else if (S.analysing && S.g) saveGame(S.g); // вкладку могут выгрузить — не теряем готовое
+});
+
+const DEPTHS = [12, 14, 16, 17, 18, 20, 22];
 function renderProgress(text, isErr) {
   const g = S.g; if (!g) return;
-  const done = g.evals.filter(Boolean).length, total = g.evals.length;
+  const total = g.evals.length, an = S.an, done = !S.analysing && isDone(g);
+  let quick = 0, deep = 0;
+  for (let k = 0; k < total; k++) { if (g.evals[k]) quick++; if (deepEnough(g, k)) deep++; }
   const box = $('progress');
-  box.classList.toggle('err', !!isErr);
-  $('progBar').style.width = (done / total * 100).toFixed(1) + '%';
-  if (text) { $('progText').textContent = text; box.hidden = false; return; }
-  if (done === total) { box.hidden = true; return; }
   box.hidden = false;
-  let eta = '';
-  const newDone = done - (S.anDoneAtStart || 0);
-  if (S.analysing && newDone >= 3) {
-    const sec = Math.round((performance.now() - S.anStart) / newDone * (total - done) / 1000);
-    eta = sec >= 60 ? ` · ещё ~${Math.round(sec / 60)} мин` : ` · ещё ~${sec} с`;
+  box.classList.toggle('err', !!isErr); box.classList.toggle('done', done);
+  $('progQuick').style.width = (quick / total * 100).toFixed(1) + '%';
+  $('progBar').style.width = (deep / total * 100).toFixed(1) + '%';
+  const pct = Math.floor(deep / total * 100);
+  let t = text, sub = '';
+  if (!t) {
+    if (done) t = `Готово · глубина ${g.depth}`;
+    else if (!S.analysing) t = `Остановлено · ${deep} из ${total}`;
+    else if (an.phase === 'cache' || an.phase === 'engine') t = 'Запуск движка…';
+    else if (an.phase === 'quick') t = `Быстрый просмотр · ${quick} из ${total}`;
+    else if (an.phase === 'alt') t = `${pct}% · проверяю сильные ходы`;
+    else t = `${pct}% · ${deep} из ${total}`;
+    if (S.analysing && an.phase === 'deep' && an.deep >= 6) {
+      // считаем только по реально сделанному на полной глубине
+      const sec = Math.round((performance.now() - an.start) / an.deep * (total - deep) / 1000);
+      if (sec >= 2) t += sec >= 90 ? ` · ещё ~${Math.round(sec / 60)} мин` : ` · ещё ~${sec} с`;
+    }
+    if (S.analysing && an.now.size && an.phase !== 'quick') {
+      sub = [...an.now.values()].map(({ k, d }) => `${k ? moveLabel(g.fens[k - 1], g.moves[k - 1].san) : 'начало'} гл. ${d}`).join(' · ');
+    }
   }
-  $('progText').textContent = `Анализ ${done} из ${total}${eta}`;
+  $('progText').textContent = t;
+  $('progNow').textContent = sub;
+  $('anToggle').hidden = done; $('anToggle').textContent = S.analysing ? 'Стоп' : 'Продолжить';
+  $('anRestart').hidden = S.analysing;
+  const sel = $('anDepth');
+  if (sel.dataset.v !== String(g.depth)) {
+    sel.innerHTML = [...new Set([...DEPTHS, g.depth])].sort((a, b) => a - b).map(d => `<option${d === g.depth ? ' selected' : ''}>${d}</option>`).join('');
+    sel.dataset.v = g.depth;
+  }
 }
+$('anToggle').onclick = () => {
+  const g = S.g; if (!g) return;
+  if (S.analysing) { stopAnalysis(); refresh(); } else { runAnalysis(g); refresh(); }
+};
+$('anRestart').onclick = () => {
+  const g = S.g; if (!g) return;
+  stopAnalysis();
+  g.evals = g.evals.map(() => null); g.memo = [];
+  runAnalysis(g, { fresh: true }); refresh();
+};
+$('anDepth').onchange = () => {
+  const g = S.g; if (!g) return;
+  stopAnalysis();
+  g.depth = +$('anDepth').value;      // позиции, уже посчитанные не мельче, останутся
+  runAnalysis(g); refresh();
+};
+// строка состояния меняется часто — обновляем её отдельно от тяжёлой перерисовки
+let progressTimer = 0;
+function scheduleProgress() { progressTimer ||= setTimeout(() => { progressTimer = 0; if (S.analysing) renderProgress(); }, 200); }
 
 let refreshQueued = false;
+let lastRefresh = 0;
 function scheduleRefresh() {
   if (refreshQueued) return;
   refreshQueued = true;
-  requestAnimationFrame(() => { refreshQueued = false; refresh(); });
+  // не чаще ~7 раз в секунду: движки присылают результаты быстрее, чем их можно прочитать
+  setTimeout(() => requestAnimationFrame(() => { refreshQueued = false; lastRefresh = performance.now(); refresh(); }), Math.max(0, 140 - (performance.now() - lastRefresh)));
 }
 function refresh(plyChanged) {
   if (!S.g) return;
@@ -1262,6 +1549,7 @@ function renderInfo(plyChanged) {
     h += info ? `<div class="why">${explainMove(g, k, info)}</div>` : `<div class="why k">${S.analysing ? 'Считаю…' : ''}</div>`;
   }
   const e = g.evals[p];
+  if (e && !e.end && e.d < g.depth) h += `<div class="draft">Черновая оценка, глубина ${e.d}${S.analysing ? ' — уточняется' : ''}</div>`;
   if (e && e.end) h += `<div class="best"><b>${e.end === 'mate' ? 'Мат' : 'Ничья'}</b></div>`;
   else if (e) {
     h += `<div class="best"><span class="k">Дальше сильнее всего</span><b>${esc(ru(sanOf(g.fens[p], e.best) || '—'))}</b><span class="ev">${fmtEval(e)}</span></div>`;
@@ -1654,9 +1942,9 @@ $('taskCats').addEventListener('click', async e => {
 function mistakeItems() {
   const out = [];
   for (const sv of store.get(STORE_KEY, [])) {
-    if (!sv.ev.every(Boolean)) continue;
+    if (!savedDone(sv)) continue;
     let parsed; try { parsed = parsePgn(sv.pgn); } catch { continue; }
-    const g = { ...parsed, my: sv.my, evals: sv.ev.map(expandEval) };
+    const g = { ...parsed, my: sv.my, evals: sv.ev.map(e => expandEval(e, sv.depth)) };
     markBook(g);
     if (g.evals.length !== g.fens.length) continue;
     for (const k of derive(g).missed) {
@@ -2009,49 +2297,144 @@ $('depthSeg').addEventListener('click', e => {
 $('goBtn').onclick = () => openGame($('pgn').value);
 
 // ---------- партии с chess.com (публичный API, ключ не нужен)
-const CC = { games: [], archives: [], next: -1, shown: 20, loading: false };
+// Ответы API лежат в кэше CDN chess.com, и новая партия видна, только когда CDN обновит копию. Уведомлений (WebSocket)
+// публичный API не даёт, поэтому опрашиваем сами — одним лёгким условным запросом к текущему месяцу (без изменений — 304).
+const CC = { games: [], byUrl: new Map(), archives: null, months: {}, nick: '', shown: 20, busy: null, status: '', last: 0, err: '', fresh: new Set(), fails: 0, until: 0, timer: 0, seenAt: Date.now() };
+const API = 'https://api.chess.com/pub/player/';
 const TIME_CLASS = { bullet: 'пуля', blitz: 'блиц', rapid: 'рапид', daily: 'заочные', classical: 'классика' };
 const DRAWS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
 function ccMsg(text, isErr) { $('ccMsg').textContent = text || ''; $('ccMsg').className = 'msg' + (isErr ? ' err' : ''); }
-async function ccJson(url) {
+class ApiError extends Error { constructor(msg, wait = 0) { super(msg); this.wait = wait; } }
+async function ccFetch(url) {
   let r;
-  try { r = await fetch(url); } catch { throw new Error('нет связи с chess.com'); }
-  if (r.status === 404) throw new Error(`игрок «${nick()}» не найден`);
-  if (!r.ok) throw new Error('chess.com ответил ' + r.status);
-  return r.json();
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    // no-cache = «спроси сервер, изменилось ли»: браузер сам шлёт ETag и при 304 берёт тело из своего кэша
+    r = await fetch(url, { cache: 'no-cache', signal: ctl.signal });
+    if (r.status === 404) throw new ApiError(`игрок «${CC.nick}» не найден`);
+    if (r.status === 429) throw new ApiError('chess.com просит подождать', (+r.headers.get('retry-after') || 30) * 1000);
+    if (!r.ok) throw new ApiError('chess.com ответил ' + r.status);
+    return { mod: r.headers.get('last-modified') || '', json: () => r.json() };
+  } catch (e) { throw e instanceof ApiError ? e : new ApiError('нет связи с chess.com'); }
+  finally { clearTimeout(t); }
 }
-const slim = g => ({ url: g.url, pgn: g.pgn, end_time: g.end_time, time_class: g.time_class,
+const slim = g => ({ nick: CC.nick, url: g.url, pgn: g.pgn, end_time: g.end_time, time_class: g.time_class,
   white: { username: g.white.username, rating: g.white.rating, result: g.white.result },
   black: { username: g.black.username, rating: g.black.rating, result: g.black.result } });
-async function loadCC(reset = true) {
-  if (CC.loading) return;
-  const name = nick().toLowerCase();
-  if (!name) { ccMsg('Введите ник на chess.com'); return; }
-  CC.loading = true;
-  if (reset) { CC.archives = []; CC.next = -1; CC.shown = 20; }
-  if (!CC.games.length) ccMsg('Загрузка…');
-  $('reloadBtn').style.opacity = .4;
-  try {
-    if (!CC.archives.length) {
-      const a = await ccJson(`https://api.chess.com/pub/player/${encodeURIComponent(name)}/games/archives`);
-      CC.archives = a.archives || []; CC.next = CC.archives.length - 1;
-      CC.games = []; // список месяцев получен заново — собираем партии с нуля
-    }
-    // месяцы идут от свежих к старым; догружаем, пока не наберём сколько показать
-    while (CC.games.length < CC.shown && CC.next >= 0) {
-      const m = await ccJson(CC.archives[CC.next--]);
-      CC.games.push(...(m.games || []).filter(g => g.rules === 'chess' && g.pgn).sort((a, b) => b.end_time - a.end_time).map(slim));
-    }
-    store.set(CC_CACHE, { nick: name, games: CC.games.slice(0, 40) });
-    ccMsg(CC.games.length ? '' : 'Партий нет');
-  } catch (e) {
-    const c = store.get(CC_CACHE, null);
-    if (reset && c && c.nick === name && !CC.games.length) CC.games = c.games;
-    ccMsg(`Не удалось обновить: ${e.message}`, true);
+const ymOf = d => `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+const nextYm = ym => { const [y, m] = ym.split('/').map(Number); return m === 12 ? `${y + 1}/01` : `${y}/${String(m + 1).padStart(2, '0')}`; };
+const monthEnd = ym => { const [y, m] = ym.split('/').map(Number); return Date.UTC(y, m, 1); };
+// месяц больше не изменится, если его скачали спустя сутки после конца
+const closed = ym => (CC.months[ym]?.at || 0) > monthEnd(ym) + 864e5;
+const saveMonths = () => DB.put('meta', [{ k: 'months:' + CC.nick, v: CC.months }]);
+
+function addGames(list) {
+  const add = list.filter(g => !CC.byUrl.has(g.url));
+  if (!add.length) return add;
+  for (const g of add) CC.byUrl.set(g.url, g);
+  CC.games = [...CC.byUrl.values()].sort((a, b) => b.end_time - a.end_time);
+  return add;
+}
+// скачать месяц и вернуть только партии, которых ещё нет
+async function pullMonth(ym) {
+  const name = CC.nick, r = await ccFetch(`${API}${encodeURIComponent(name)}/games/${ym}`);
+  const was = CC.months[ym];
+  if (was && was.mod && was.mod === r.mod) { was.at = Date.now(); return []; } // копия та же — разбирать сотни килобайт незачем
+  const j = await r.json();
+  if (name !== CC.nick) return [];
+  const add = addGames((j.games || []).filter(g => g.rules === 'chess' && g.pgn && !CC.byUrl.has(g.url)).map(slim));
+  await DB.put('games', add);
+  CC.months[ym] = { at: Date.now(), mod: r.mod };
+  await saveMonths();
+  return add;
+}
+function setSync(status, err = '') { CC.status = status; CC.err = err; renderSync(); }
+function renderSync() {
+  const el = $('sync'), hm = t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const last = CC.last ? hm(CC.last) : '';
+  el.className = 'sync ' + (CC.status ? 's-' + CC.status : '');
+  $('syncText').textContent = CC.status === 'busy' ? 'Синхронизируется…'
+    : CC.status === 'err' ? `Ошибка синхронизации: ${CC.err}${last ? ` · последняя в ${last}` : ''}`
+    : CC.status === 'ok' ? `Актуально · проверено в ${last}` : '';
+  $('reloadBtn').style.opacity = CC.status === 'busy' ? .4 : '';
+}
+// проверить новые партии; одновременно идёт не больше одной проверки
+function syncCC() {
+  if (!CC.nick) { ccMsg('Введите ник на chess.com'); return Promise.resolve(); }
+  return CC.busy ||= (async () => {
+    clearTimeout(CC.timer);
+    const name = CC.nick, first = !CC.games.length;
+    setSync('busy');
+    if (first) ccMsg('Загрузка…');
+    try {
+      const cur = ymOf(new Date()), known = Object.keys(CC.months).sort();
+      // обычно это один запрос; если приложение давно не открывали — ещё и пропущенные месяцы
+      let ym = known.length ? known.filter(m => !closed(m)).sort()[0] || cur : cur;
+      if (known.length && nextYm(known.at(-1)) < ym) ym = nextYm(known.at(-1));
+      const list = [];
+      for (; ym <= cur && list.length < 24; ym = nextYm(ym)) if (!closed(ym)) list.push(ym);
+      let added = [];
+      for (const m of list.reverse()) { added = added.concat(await pullMonth(m)); if (name !== CC.nick) return; if (first) renderCC(); }
+      CC.last = Date.now(); CC.fails = 0; CC.until = 0;
+      if (first) await loadOlder();
+      ccMsg(CC.games.length ? '' : 'Партий нет');
+      if (!first && added.length) {
+        CC.seenAt = Date.now();
+        for (const g of added) CC.fresh.add(g.url);
+        const g = CC.games[0], op = g.white.username.toLowerCase() === name ? g.black : g.white;
+        toast(added.length === 1 ? `Новая партия: против ${op.username}` : `Новых партий: ${added.length}`);
+      }
+      setSync('ok');
+      if (first || added.length) renderCC();
+    } catch (e) {
+      if (name !== CC.nick) return;
+      CC.fails++;
+      CC.until = Date.now() + Math.max(e.wait || 0, Math.min(600000, 15000 * 2 ** (CC.fails - 1)));
+      ccMsg(CC.games.length ? '' : 'Партии появятся, как только будет связь');
+      setSync('err', e.message);
+    } finally { CC.busy = null; if (name !== CC.nick) syncCC(); else planSync(); }
+  })();
+}
+// Как часто спрашивать: недавно играли или только что вернулись — раз в 20 с, потом реже.
+// Скрытая вкладка не опрашивает вовсе — проверка идёт сразу при возвращении.
+function planSync() {
+  clearTimeout(CC.timer);
+  if (document.visibilityState !== 'visible' || !navigator.onLine || !CC.nick) return;
+  const quiet = Date.now() - Math.max(CC.seenAt, (CC.games[0]?.end_time || 0) * 1000);
+  const every = quiet < 20 * 60e3 ? 20e3 : quiet < 60 * 60e3 ? 60e3 : 300e3;
+  CC.timer = setTimeout(syncCC, Math.max(every, CC.until - Date.now()));
+}
+function wakeSync() { // вернулись в приложение или появилась сеть
+  if (document.visibilityState !== 'visible') { clearTimeout(CC.timer); return; }
+  CC.seenAt = Date.now();
+  if (Date.now() < CC.until || Date.now() - CC.last < 5000) planSync(); else syncCC();
+}
+document.addEventListener('visibilitychange', wakeSync);
+window.addEventListener('online', () => { CC.until = 0; wakeSync(); });
+window.addEventListener('pageshow', e => { if (e.persisted) wakeSync(); });
+
+// старые месяцы — только по мере надобности и только те, которых нет в базе
+async function loadOlder() {
+  if (!CC.archives) {
+    const r = await ccFetch(`${API}${encodeURIComponent(CC.nick)}/games/archives`);
+    CC.archives = ((await r.json()).archives || []).map(u => u.split('/').slice(-2).join('/')).sort().reverse();
   }
-  CC.loading = false;
-  $('reloadBtn').style.opacity = '';
+  while (CC.games.length < CC.shown) {
+    const ym = CC.archives.find(m => !CC.months[m]); if (!ym) break;
+    await pullMonth(ym);
+  }
+}
+const hasOlder = () => !CC.archives || CC.archives.some(m => !CC.months[m]);
+async function openNick(name) {
+  CC.nick = name; CC.byUrl = new Map(); CC.games = []; CC.archives = null; CC.months = {}; CC.shown = 20; CC.last = 0; CC.fails = 0; CC.until = 0; CC.fresh.clear();
+  const [list, meta] = await Promise.all([DB.gamesOf(name), DB.get('meta', ['months:' + name])]);
+  if (CC.nick !== name) return;
+  CC.months = meta.get('months:' + name)?.v || {};
+  addGames(list);
+  if (!CC.games.length) CC.months = {};
+  try { localStorage.removeItem(CC_CACHE); } catch {} // прежний кэш на 40 партий больше не нужен
   renderCC();
+  syncCC();
 }
 function renderCC() {
   const name = nick().toLowerCase();
@@ -2066,11 +2449,12 @@ function renderCC() {
       ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
       : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
     const sv = saved.get(g.url);
-    return `<li><button data-i="${i}"><span class="gres ${r}">${RES_LETTER[r]}</span>
+    return `<li${CC.fresh.has(g.url) ? ' class="fresh"' : ''}><button data-i="${i}"><span class="gres ${r}">${RES_LETTER[r]}</span>
       <span class="gmain"><b><i class="cdot ${my}"></i>${esc(op.username)} <span>${op.rating}</span></b><span>${TIME_CLASS[g.time_class] || esc(g.time_class)} · ${esc(date)}</span></span>
-      <span class="gside">${sv && sv.ev.every(Boolean) ? '<i class="done" title="Разобрана"></i>' : ''}</span></button></li>`;
+      <span class="gside">${sv && savedDone(sv) ? '<i class="done" title="Разобрана"></i>' : ''}</span></button></li>`;
   }).join('');
-  $('moreBtn').hidden = !(CC.games.length > CC.shown || CC.next >= 0);
+  $('moreBtn').hidden = !CC.games.length || !(CC.games.length > CC.shown || hasOlder());
+  if (S.screen === 'list' && document.visibilityState === 'visible') CC.fresh.clear(); // подсветить один раз
 }
 $('ccGames').addEventListener('click', e => {
   const b = e.target.closest('button[data-i]'); if (!b) return;
@@ -2078,18 +2462,29 @@ $('ccGames').addEventListener('click', e => {
   const sv = store.get(STORE_KEY, []).find(x => x.src === g.url);
   openGame(g.pgn, sv ? { saved: sv } : { src: g.url });
 });
-$('moreBtn').onclick = () => { CC.shown += 20; renderCC(); loadCC(false); };
-$('reloadBtn').onclick = () => loadCC();
+$('moreBtn').onclick = async () => {
+  CC.shown += 20; renderCC();
+  if (CC.games.length >= CC.shown) return;
+  await CC.busy;
+  $('moreBtn').disabled = true;
+  try { await loadOlder(); } catch (e) { ccMsg(`Не удалось загрузить старые партии: ${e.message}`, true); }
+  $('moreBtn').disabled = false; renderCC();
+};
+$('reloadBtn').onclick = () => {
+  if (Date.now() < CC.until && CC.err === 'chess.com просит подождать') { toast(`Chess.com ограничил запросы — ещё ${Math.ceil((CC.until - Date.now()) / 1000)} с`); return; }
+  CC.seenAt = Date.now();
+  const had = CC.games.length;
+  syncCC().then(() => { if (had && CC.status === 'ok' && CC.games.length === had) toast('Новых партий в API Chess.com пока нет'); });
+};
 $('nick').value = nick();
 $('nick').addEventListener('change', () => {
   store.set(PREF_KEY, { ...store.get(PREF_KEY, {}), nick: $('nick').value.trim() });
-  CC.games = []; renderCC(); loadCC();
+  openNick(nick().toLowerCase());
 });
-{
-  const c = store.get(CC_CACHE, null);
-  if (c && c.nick === nick().toLowerCase()) { CC.games = c.games; renderCC(); }
-  loadCC();
-}
+openNick(nick().toLowerCase());
+// движок (7 МБ) подкачиваем в кэш браузера заранее, чтобы первый разбор начался без ожидания
+if (location.protocol.startsWith('http') && !navigator.connection?.saveData) setTimeout(() => fetch(LOCAL_SF + '.wasm').then(r => r.arrayBuffer()).catch(() => {}), 2500);
+setTimeout(() => DB.pruneEvals().catch(() => {}), 8000);
 
 history.replaceState(null, '');
 renderRecent();
@@ -2097,7 +2492,7 @@ window.__appReady = true;
 
 // GitHub Pages разрешает браузеру держать страницу в кэше до 10 минут, а встроенные браузеры приложений — дольше.
 // Поэтому при открытии сверяемся со свежей копией и, если версия новее, перезагружаемся на неё (один раз на версию).
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' })
     .then(r => r.ok ? r.text() : '')
