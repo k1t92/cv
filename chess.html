@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161512" media="(prefers-color-scheme: dark)">
-<title>Разбор партий</title>
+<title>Шахматы: разбор и обучение</title>
 <style>
 :root{
   --bg:#f4f3ef; --surface:#ffffff; --surface-2:#ebe9e3; --text:#1d1c1a; --muted:#77736b; --line:#e2dfd7;
@@ -223,12 +223,54 @@ textarea{width:100%;min-height:120px;resize:vertical;font:13px/1.4 ui-monospace,
 #board .mk-sel{fill:rgba(59,111,216,.45)} #board .mk-ok{fill:rgba(43,154,88,.55)} #board .mk-bad{fill:rgba(214,52,60,.45)}
 #board .mk-miss{fill:none;stroke:#e0313a;stroke-width:7}
 select{font:inherit;color:var(--text);background:var(--surface-2);border:0;border-radius:10px;padding:8px}
+/* дебюты, прогресс, статистика */
+.tag{font:600 11px/1 system-ui,sans-serif;font-style:normal;color:var(--muted);background:var(--surface-2);border-radius:6px;padding:4px 6px;margin-left:8px;vertical-align:1px;white-space:nowrap}
+.tag.gold{color:var(--inacc)} .tag.bad{color:var(--blun)}
+.cat.hot{background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.segrow{padding:2px 12px 10px}.segrow .seg{display:flex}.segrow .seg button{flex:1}
+.fine{color:var(--muted);font-size:12.5px;margin:8px 16px 0}
+.pad{margin:0 12px}
+.plain{margin:0 12px;padding:12px 14px 12px 30px;background:var(--surface);border-radius:16px}.plain li+li{margin-top:7px}
+.op4{grid-template-columns:repeat(4,1fr)}
+.status .why{margin-top:4px;font-size:15px;line-height:1.45}.status{line-height:1.45}
+.chk{font-size:12px;padding:6px 9px;border-radius:8px;color:var(--muted);margin-left:4px}.chk.on{color:var(--good)}
+.rows .top .ev{white-space:nowrap}
+.opacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin:10px 0}.form input,.form select{font:inherit;font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-width:0;width:100%}
+.form .mvn{grid-template-columns:76px 1fr;align-items:center}.form .mvn b{color:var(--text);font-size:14px}.form .manual{margin:14px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 12px}
+.tile{background:var(--surface);border-radius:16px;padding:12px 14px;display:grid;gap:1px}.tile b{font-size:24px;line-height:1.15;font-variant-numeric:tabular-nums}.tile span{font-size:13.5px}.tile i{font-style:normal;font-size:12px;color:var(--muted)}
+.bars{display:flex;gap:4px;height:84px;align-items:stretch;padding-top:6px}.bars>div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}.bars i{width:100%;background:var(--surface-2);border-radius:4px;display:flex;align-items:flex-end;overflow:hidden;min-height:2px}.bars u{width:100%;background:var(--accent);display:block}.bars span{font-size:10.5px;color:var(--muted)}
+.hb{display:grid;grid-template-columns:140px 1fr auto;gap:10px;align-items:center;padding:6px 0;font-size:14px}.hb i{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}.hb u{display:block;height:100%;background:var(--mist)}.hb b{font-variant-numeric:tabular-nums}
+.review .sub,.rv-open .sub{color:var(--muted);font-size:13.5px;font-weight:400}.review p{margin:8px 0}
+.boardWrap.live{touch-action:none}
+.pc.drag{transition:none!important;z-index:3}
+.crit{margin-top:5px;font-size:13.5px;color:var(--muted)}.crit b{color:var(--text)}
+@media (min-width:900px){
+  #solveView{max-width:1040px;display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);column-gap:16px;align-items:start;grid-template-rows:auto auto auto 1fr}
+  #solveView[hidden]{display:none}
+  #solveView>.bar{grid-column:1/-1}#solveSlot{grid-column:1;grid-row:2/5}#solveStatus,#solveBtns,#solveExtra{grid-column:2}
+}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
 </head>
 <body>
+<section id="homeView" class="view tabview" hidden>
+  <header class="bar"><h1>Главная</h1></header>
+  <div class="segrow"><div class="seg" id="homeSeg"><button data-v="prog" class="on">Прогресс</button><button data-v="stat">Статистика</button></div></div>
+  <div id="homeBody"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</section>
+
+<section id="openView" class="view tabview" hidden>
+  <header class="bar"><h1>Дебюты</h1></header>
+  <div class="segrow"><div class="seg" id="opSide"><button data-v="w" class="on">За белых</button><button data-v="b">За чёрных</button></div></div>
+  <div id="opReview" class="cats"></div>
+  <div id="opList"></div>
+</section>
+
 <section id="listView" class="view tabview">
   <header class="bar">
     <h1>Партии</h1>
@@ -293,7 +335,10 @@ select{font:inherit;color:var(--text);background:var(--surface-2);border:0;borde
   <div id="actionsBox" class="actions">
     <button id="puzzleBtn">Найди ход сам</button>
     <button id="playBtn">Играть отсюда</button>
+    <button id="critBtn">Следующая ошибка</button>
+    <button id="pgnBtn">Скопировать PGN</button>
   </div>
+  <div id="openBlock"></div>
   <h2 class="label">Оценка</h2>
   <svg id="graph" viewBox="0 0 600 110" preserveAspectRatio="none"></svg>
   <h2 class="label">Итоги</h2>
@@ -325,10 +370,13 @@ select{font:inherit;color:var(--text);background:var(--surface-2);border:0;borde
   <div id="solveStatus" class="status"></div>
   <div id="solveSlot"></div>
   <div id="solveBtns" class="actions"></div>
+  <div id="solveExtra"></div>
 </section>
 
 <nav id="tabs" class="tabs">
+  <button data-tab="home"><svg class="ico" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Главная</button>
   <button data-tab="list" class="on"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Партии</button>
+  <button data-tab="open"><svg class="ico" viewBox="0 0 24 24"><path d="M12 6c-2-1.6-4.6-2-8-2v14c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V4c-3.4 0-6 .4-8 2zM12 6v14"/></svg>Дебюты</button>
   <button data-tab="tasks"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Задачи</button>
   <button data-tab="train"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Тренировка</button>
 </nav>
@@ -790,8 +838,9 @@ function sideAccuracy(list) {
 }
 
 // дебютная книга: позиции из базы дебютов Lichess (CC0)
+let OP = null; // модуль дебютов и прогресса (chess-openings.js)
 let BOOK = null;
-fetch('chess-openings.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { BOOK = j; if (S.g) { markBook(S.g); scheduleRefresh(); } } }).catch(() => {});
+fetch('chess-openings.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { BOOK = j; if (S.tab === 'home' && S.screen === 'home') OP?.renderHome(); if (S.g) { markBook(S.g); scheduleRefresh(); } } }).catch(() => {});
 const posKey = fen => hash(fen.split(' ').slice(0, 4).join(' '));
 function markBook(g) {
   g.book = []; g.bookName = []; g.opening = null;
@@ -1015,7 +1064,7 @@ $('recent').addEventListener('click', e => {
 
 // ---------- экраны
 // Вкладки: list / tasks / train; поверх них — экран партии (game) и экран тренировки (solve)
-const VIEWS = { list: 'listView', tasks: 'tasksView', train: 'trainView', game: 'gameView', solve: 'solveView' };
+const VIEWS = { home: 'homeView', open: 'openView', list: 'listView', tasks: 'tasksView', train: 'trainView', game: 'gameView', solve: 'solveView' };
 S.screen = 'list'; S.tab = 'list';
 function showView(name, back) {
   const on = $(VIEWS[name]);
@@ -1030,14 +1079,17 @@ function showView(name, back) {
   window.scrollTo(0, 0);
 }
 function renderTab() {
-  if (S.tab === 'tasks') renderTasks();
+  if (S.tab === 'home') OP?.renderHome();
+  else if (S.tab === 'open') OP?.renderOpenings();
+  else if (S.tab === 'tasks') renderTasks();
   else if (S.tab === 'train') renderTrain();
   else { renderCC(); renderRecent(); }
 }
 $('tabs').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]')?.dataset.tab; if (!t || t === S.screen) return;
-  S.tab = t; showView(t); renderTab();
+  setTab(t);
 });
+function setTab(t) { S.tab = t; store.set(PREF_KEY, { ...store.get(PREF_KEY, {}), tab: t }); showView(t); renderTab(); }
 // доска одна; переносим её туда, где она нужна
 function mountBoard(slot) {
   if ($('boardWrap').parentElement.id === slot) return;
@@ -1399,6 +1451,7 @@ function drawBoard() {
     const [x, y] = sqXY(sq); s += `<rect x="${x + 3}" y="${y + 3}" width="94" height="94" rx="8" class="frame"/>`;
   }
   $('board').innerHTML = s;
+  $('boardWrap').classList.toggle('live', !!moveCtx());
   placePieces(ch);
 
   let o = '';
@@ -1482,24 +1535,48 @@ function renderEvalBar() {
   $('evalFill').parentElement.style.background = S.orient === 'w' ? '#2a2826' : '#f3f1ea';
 }
 
-// касания: свайп листает ходы, тап выбирает поле
+// касания: свайп листает ходы, тап выбирает поле, свою фигуру можно перетащить
 let down = null;
+const sqAtPoint = (cx, cy) => { const r = $('boardWrap').getBoundingClientRect(); return xyToSq((cx - r.left) / r.width * 800, (cy - r.top) / r.height * 800); };
 // нажатия по окну выбора фигуры для превращения — не тапы по доске
-$('boardWrap').addEventListener('pointerdown', e => { down = e.target.closest('#promo') ? null : { x: e.clientX, y: e.clientY }; });
+$('boardWrap').addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  down = e.target.closest('#promo') ? null : { x: e.clientX, y: e.clientY };
+  if (!down) return;
+  const ctx = moveCtx(), sq = sqAtPoint(e.clientX, e.clientY), p = ctx && sq && ctx.ch.get(sq);
+  if (p && p.color === ctx.ch.turn()) down.piece = { sq, el: PIECES.find(x => x.sq === sq)?.el };
+});
+$('boardWrap').addEventListener('pointermove', e => {
+  if (!down?.piece?.el) return;
+  if (!down.drag) {
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) return;
+    down.drag = true; try { $('boardWrap').setPointerCapture(e.pointerId); } catch {}
+    if (S.sel !== down.piece.sq) { S.sel = down.piece.sq; drawBoard(); }
+    down.piece.el.classList.add('drag');
+  }
+  const r = $('boardWrap').getBoundingClientRect(), c = r.width / 8;
+  down.piece.el.style.transform = `translate(${(e.clientX - r.left - c / 2) / c * 100}%, ${(e.clientY - r.top - c * (e.pointerType === 'touch' ? .9 : .5)) / c * 100}%)`;
+});
+function endDrag() { const d = down; down = null; if (d?.drag) { d.piece.el.classList.remove('drag'); const p = PIECES.find(x => x.el === d.piece.el); if (p) setPos(p); } return d; }
 $('boardWrap').addEventListener('pointerup', e => {
   if (!down) return;
-  const dx = e.clientX - down.x, dy = e.clientY - down.y;
-  const start = down; down = null;
+  const start = endDrag();
+  if (start.drag) {
+    const to = sqAtPoint(e.clientX, e.clientY);
+    if (to && to !== start.piece.sq && moveCtx()?.ch.moves({ square: start.piece.sq, verbose: true }).some(m => m.to === to)) onSquare(to);
+    else { S.sel = null; drawBoard(); }
+    return;
+  }
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
   if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
-    if (S.mode === 'view') go(S.ply + (dx < 0 ? 1 : -1));
+    if (S.mode === 'view' && S.screen === 'game') go(S.ply + (dx < 0 ? 1 : -1));
     return;
   }
   if (Math.hypot(dx, dy) > 15) return;
-  const r = $('boardWrap').getBoundingClientRect();
-  const sq = xyToSq((start.x - r.left) / r.width * 800, (start.y - r.top) / r.height * 800);
+  const sq = sqAtPoint(start.x, start.y);
   if (sq) onSquare(sq);
 });
-$('boardWrap').addEventListener('pointercancel', () => { down = null; });
+$('boardWrap').addEventListener('pointercancel', () => { if (endDrag()?.drag) { S.sel = null; drawBoard(); } });
 
 // ---------- навигация
 function go(p) {
@@ -1602,8 +1679,9 @@ function renderGraph() {
 // ---------- списки
 function renderMissed() {
   const g = S.g, d = S.derived, c = d.mine;
-  const done = g.evals.every(Boolean);
+  const done = isDone(g);
   renderReview();
+  OP?.openingBlock(g);
   const parts = [];
   if (c.blunder) parts.push(`${c.blunder} ${plural(c.blunder, ['зевок', 'зевка', 'зевков'])}`);
   if (c.miss) parts.push(`${c.miss} ${plural(c.miss, ['промах', 'промаха', 'промахов'])}`);
@@ -1613,7 +1691,8 @@ function renderMissed() {
   $('missed').innerHTML = d.missed.length ? d.missed.map(k => {
     const mv = g.moves[k], a = g.evals[k], b = g.evals[k + 1], cls = d.per[k].cls;
     return `<li data-k="${k}"><div class="top">${qbadge(cls)}<b>${esc(moveLabel(g.fens[k], mv.san))}</b><span class="ev">${fmtEval(a)} → ${fmtEval(b)}</span></div>
-      <div class="sub"><span style="color:${CLS[cls].col}">${CLS[cls].name}</span> · лучше ${esc(ru(sanOf(g.fens[k], a.best) || '?'))}</div></li>`;
+      <div class="sub"><span style="color:${CLS[cls].col}">${CLS[cls].name}</span> · шансы ${Math.round(winChance((mv.color === 'w' ? 1 : -1) * a.v) * 100)}% → ${Math.round(winChance((mv.color === 'w' ? 1 : -1) * b.v) * 100)}%</div>
+      <div class="crit">Лучше <b>${esc(ru(sanOf(g.fens[k], a.best) || '?'))}</b>: ${esc(pvLine(g.fens[k], a.pv, 4))}${b.pv[0] ? `<br>Соперник мог ответить <b>${esc(ru(sanOf(g.fens[k + 1], b.pv[0]) || '?'))}</b>` : ''}</div></li>`;
   }).join('') : `<li class="empty">${done ? 'Нет' : 'Анализ идёт…'}</li>`;
   $('notTakenSec').hidden = done && !d.notTaken.length;
   $('notTaken').innerHTML = d.notTaken.length ? d.notTaken.map(x => {
@@ -1639,7 +1718,8 @@ function renderReview() {
 for (const id of ['missed', 'notTaken']) $(id).addEventListener('click', e => {
   const li = e.target.closest('li[data-k]'); if (!li) return;
   exitMode();
-  go(+li.dataset.k);
+  // показываем позицию после хода: там значок качества, объяснение и лучший вариант
+  go(+li.dataset.k + (id === 'missed' ? 1 : 0));
   $('boardWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 
@@ -1671,6 +1751,7 @@ function renderActions() {
   const n = puzzleItems().length;
   $('puzzleBtn').disabled = !n || S.mode !== 'view';
   $('puzzleBtn').textContent = n ? `Найди ход сам · ${n}` : 'Найди ход сам';
+  $('critBtn').disabled = !S.derived?.missed.length;
   $('playBtn').disabled = S.mode !== 'view' || !!terminalEval(S.g.fens[S.ply]);
 }
 
@@ -1684,6 +1765,7 @@ function canUserMove() {
 function moveCtx() {
   if (S.screen === 'solve') {
     if (T.kind === 'puzzle' && puzzleCanMove()) return { ch: T.ch, done: puzzleMove };
+    if (T.kind === 'opening') return T.onMove && T.ch && T.canMove() ? { ch: T.ch, done: T.onMove } : null;
     if (T.kind === 'endgame' && endgameCanMove()) return { ch: T.ch, done: endgameMove };
     return null;
   }
@@ -1741,6 +1823,8 @@ $('puzzleBtn').onclick = () => {
   loadPuzzle(fromHere >= 0 ? fromHere : 0);
   $('banner').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
+$('critBtn').onclick = () => { const m = S.derived?.missed || []; if (m.length) go((m.find(k => k + 1 > S.ply) ?? m[0]) + 1); };
+$('pgnBtn').onclick = async () => { try { await navigator.clipboard.writeText(S.g.pgn); toast('PGN скопирован'); } catch { prompt('Скопируйте PGN:', S.g.pgn); } };
 function loadPuzzle(i) {
   const g = S.g;
   PZ.i = i; PZ.k = PZ.items[i]; PZ.ch = new Chess(g.fens[PZ.k]);
@@ -2000,16 +2084,22 @@ function enterSolve(state) {
   if ($('solveView').hidden) { history.pushState({ solve: 1 }, ''); showView('solve'); }
   mountBoard('solveSlot');
 }
-function leaveSolve() { clearT(); T = { kind: null }; S.sel = null; showView(S.tab, true); renderTab(); }
+function leaveSolve() {
+  if (T.back) { const f = T.back; T.back = null; history.pushState({ solve: 1 }, ''); f(); return; } // из режима — обратно к дебюту
+  const toGame = T.toGame && S.g; clearT(); T = { kind: null };
+  if (toGame) { S.sel = null; S.orient = S.g.my; showView('game', true); mountBoard('gameSlot'); refresh(true); return; }
+  S.sel = null; showView(S.tab, true); renderTab(); }
 $('solveBack').onclick = () => { if (history.state && history.state.solve) history.back(); else leaveSolve(); };
 $('solveFlip').onclick = () => { S.orient = S.orient === 'w' ? 'b' : 'w'; drawBoard(); };
 function renderSolve() {
   $('solveTitle').innerHTML = `<b>${esc(T.title)}</b><span>${T.sub || ''}</span>`;
   $('solveStatus').innerHTML = T.status || '';
+  const ex = T.extra || ''; if ($('solveExtra').dataset.key !== ex) { $('solveExtra').innerHTML = ex; $('solveExtra').dataset.key = ex; }
   $('solveBtns').innerHTML = (T.btns || []).map(([a, label, primary]) => `<button data-a="${a}"${primary ? ' class="primary"' : ''}>${label}</button>`).join('');
   $('solveBtns').style.gridTemplateColumns = `repeat(${Math.max(1, (T.btns || []).length)}, 1fr)`;
 }
 $('solveBtns').addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a && T.act) T.act(a); });
+$('solveExtra').addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) { T.act?.(a); return; } T.pick?.(e); });
 function solveView() { return { fen: T.ch ? T.ch.fen() : null, last: T.last, best: T.best || null, marks: T.marks, noCoords: T.noCoords }; }
 const lastOf = m => m ? { from: m.from, to: m.to } : null;
 
@@ -2070,7 +2160,7 @@ async function puzzleMove(m) {
   if (!ok) {
     T.failed = true; T.state = 'wrong';
     if (T.marathon) {
-      T.state = 'over';
+      T.state = 'over'; OP?.log('tac', false);
       saveProg(p => { p.best.marathon = Math.max(p.best.marathon || 0, T.score); });
       T.status = `<span class="bad">Не то.</span> Решено подряд: <b>${T.score}</b>${T.score >= (prog().best.marathon || 0) && T.score ? ' — рекорд' : ''}`;
       T.btns = [['show', 'Решение'], ['restart', 'Ещё раз', true]];
@@ -2090,6 +2180,7 @@ async function puzzleMove(m) {
 function puzzleSolved() {
   const it = T.it;
   T.state = 'done'; T.done = true;
+  OP?.log('tac', !T.failed);
   saveProg(p => { if (!T.failed) p.solved[it.id] = 1; else if (p.solved[it.id] !== 1) p.solved[it.id] = 0; });
   if (T.marathon) {
     T.score++;
@@ -2385,7 +2476,7 @@ function syncCC() {
         toast(added.length === 1 ? `Новая партия: против ${op.username}` : `Новых партий: ${added.length}`);
       }
       setSync('ok');
-      if (first || added.length) renderCC();
+      if (first || added.length) { renderCC(); if (S.screen === 'home') OP?.renderHome(); }
     } catch (e) {
       if (name !== CC.nick) return;
       CC.fails++;
@@ -2486,13 +2577,56 @@ openNick(nick().toLowerCase());
 if (location.protocol.startsWith('http') && !navigator.connection?.saveData) setTimeout(() => fetch(LOCAL_SF + '.wasm').then(r => r.arrayBuffer()).catch(() => {}), 2500);
 setTimeout(() => DB.pruneEvals().catch(() => {}), 8000);
 
+// ---------- дебюты, прогресс и статистика — в отдельном модуле
+const savedMemo = new Map(); // разбор сохранённых партий недёшев — не повторяем его при каждом открытии главной
+const savedGames = () => store.get(STORE_KEY, []).filter(savedDone).map(sv => {
+  const mk = [sv.id, sv.t, sv.my, nick(), !!BOOK].join(); if (savedMemo.has(mk)) return savedMemo.get(mk);
+  const g = readSaved(sv); savedMemo.set(mk, g); return g;
+}).filter(Boolean);
+const readSaved = sv => {
+  let p; try { p = parsePgn(sv.pgn); } catch { return null; }
+  if (nick().toLowerCase() !== (sv.my === 'w' ? p.headers.White : p.headers.Black)?.toLowerCase()) return null; // чужие партии в статистику не берём
+  const g = { ...p, my: sv.my, evals: sv.ev.map(e => expandEval(e, sv.depth)) };
+  if (g.evals.length !== g.fens.length) return null;
+  markBook(g); return g;
+};
+async function engineReply(fen) {
+  if (!playEngine) playEngine = new Engine({ Hash: 16 });
+  try { await playEngine.ready; } catch { playEngine = null; return null; }
+  const lv = store.get(PREF_KEY, {}).level ?? 5;
+  playEngine.send(`setoption name Skill Level value ${lv}`);
+  return (await playEngine.analyse(fen, `movetime ${300 + lv * 30}`))?.best || null;
+}
+function openExample(x, my) {
+  const tags = { White: x.w, Black: x.b, WhiteElo: x.wr, BlackElo: x.br, Date: x.d.replace(/-/g, '.'), Result: x.r === 'w' ? '1-0' : '0-1', Link: x.url };
+  const keep = prefs.color; prefs.color = my;
+  openGame(Object.entries(tags).map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + x.m.split(' ').map((s, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + s).join(' ') + ' ' + tags.Result);
+  prefs.color = keep;
+}
+async function goTo(k) {
+  if (k === 'openings') return setTab('open');
+  if (k === 'games') return setTab('list');
+  if (k === 'tasks') return setTab('tasks');
+  setTab('train'); $('trainCats').querySelector(`[data-c="${k}"]`)?.click();
+}
+try {
+  const m = await import('./chess-openings.js?v=11');
+  OP = m.init({ $, esc, plural, store, DB, Chess, toast, ru, moveLabel, posKey, S, T: () => T, tryMove, lastOf, enterSolve, leaveSolve, later, drawBoard, resetPieces, renderSolve,
+    getEngine, toEval, terminalEval, winChance, moveFacts, goodFacts, lineOutcome, pvLine, fmtEval, sanOf, parsePgn, nick, book: () => BOOK, games: () => CC.games, DRAWS,
+    derive, moveAccuracy, explainMove, prog, savedGames, openGame, openExample, engineReply, goTo });
+} catch (e) { console.error(e); for (const t of ['home', 'open']) $('tabs').querySelector(`[data-tab="${t}"]`).hidden = true; }
+{
+  const t = store.get(PREF_KEY, {}).tab || 'home';
+  if (OP || !['home', 'open'].includes(t)) { S.tab = t; showView(t); renderTab(); }
+}
+
 history.replaceState(null, '');
 renderRecent();
 window.__appReady = true;
 
 // GitHub Pages разрешает браузеру держать страницу в кэше до 10 минут, а встроенные браузеры приложений — дольше.
 // Поэтому при открытии сверяемся со свежей копией и, если версия новее, перезагружаемся на неё (один раз на версию).
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' })
     .then(r => r.ok ? r.text() : '')

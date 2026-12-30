@@ -25,6 +25,7 @@ async function open(browser, api) {
     const body = ym === 'archives' ? { archives: [...(api.old ? ['https://api.chess.com/pub/player/k1t92/games/2020/01'] : []), 'https://api.chess.com/pub/player/k1t92/games/' + cur] } : { games: ym === cur ? api.games : ym === '2020/01' ? api.old || [] : [] };
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'last-modified': new Date(NOW * 1000 + api.ver * 1000).toUTCString() }, body: JSON.stringify(body) });
   });
+  await c.addInitScript(() => { if (!localStorage.getItem('pgnReview.prefs')) localStorage.setItem('pgnReview.prefs', '{"tab":"list","depth":16}'); });
   const p = await c.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   await p.goto(`http://localhost:${srv.address().port}/chess.html`);
   return p;

@@ -42,3 +42,8 @@ Nowy temat przypisz do kategorii w `data/teoria.js` (pole `topics`). Rosyjskie w
 Партии хранятся в IndexedDB (`chessReview`), с Chess.com запрашивается только текущий месяц. Анализ: пул однопоточных
 Stockfish, черновик на глубине 10, затем полная глубина начиная с ошибок; оценки кэшируются по FEN, движку и глубине.
 `node tools/test-chess.cjs` — сценарные тесты в браузере (нужен Playwright).
+
+**Дебюты и прогресс** — `chess-openings.js` (логика), `chess-repertoire.js` (курс: ходы и пояснения), `chess-opening-stats.json`
+(частота ответов по партиям Chess.com с рейтингом до 600 и примеры партий). После правки курса:
+`node tools/check-repertoire.mjs --engine` (легальность, пояснения, оценка Stockfish), затем `node tools/test-chess-openings.cjs`.
+При изменении этих файлов поднимайте `APP_VERSION` и `?v=` в импортах, иначе браузеры возьмут старые копии из кэша.
